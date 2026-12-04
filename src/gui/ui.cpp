@@ -526,9 +526,13 @@ bool MainWindow::create() {
     HDC dc = GetDC(nullptr);
     dpi_ = GetDeviceCaps(dc, LOGPIXELSY);
     ReleaseDC(nullptr, dc);
+    RECT work{0, 0, 1920, 1080};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    int width = std::min(s(1000), static_cast<int>(work.right - work.left));
+    int height = std::min(s(680), static_cast<int>(work.bottom - work.top));
     std::wstring title = std::wstring(kProductName) + (editable_ ? L" (admin)" : L"");
     hwnd_ = CreateWindowExW(0, kMainClass, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
-                            CW_USEDEFAULT, s(1000), s(680), nullptr, nullptr, GetModuleHandleW(nullptr), this);
+                            CW_USEDEFAULT, width, height, nullptr, nullptr, GetModuleHandleW(nullptr), this);
     return hwnd_ != nullptr;
 }
 
@@ -587,8 +591,19 @@ LRESULT CALLBACK MainWindow::control_proc(HWND h, UINT m, WPARAM w, LPARAM l, UI
                 auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(l);
                 if (cd->dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
                 if (cd->dwDrawStage == CDDS_ITEMPREPAINT) {
-                    SetTextColor(cd->hdc, kMuted);
-                    return CDRF_DODEFAULT;
+                    // The dark header theme ignores the text color, so draw the item ourselves.
+                    wchar_t buf[128]{};
+                    HDITEMW hi{};
+                    hi.mask = HDI_TEXT;
+                    hi.pszText = buf;
+                    hi.cchTextMax = 128;
+                    Header_GetItem(nm->hwndFrom, static_cast<int>(cd->dwItemSpec), &hi);
+                    RECT r = cd->rc;
+                    fill(cd->hdc, r, kCard);
+                    fill(cd->hdc, RECT{r.left, r.bottom - 1, r.right, r.bottom}, kDivider);
+                    r.left += self->s(10);
+                    text(cd->hdc, buf, r, self->f_caps_, kMuted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    return CDRF_SKIPDEFAULT;
                 }
             }
             break;
@@ -633,7 +648,7 @@ void MainWindow::make_fonts() {
         LOGFONTW lf{};
         lf.lfHeight = -s(px);
         lf.lfWeight = weight;
-        lf.lfQuality = CLEARTYPE_QUALITY;
+        lf.lfQuality = f ? ANTIALIASED_QUALITY : CLEARTYPE_QUALITY;
         lf.lfCharSet = DEFAULT_CHARSET;
         lstrcpynW(lf.lfFaceName, f ? f : face, LF_FACESIZE);
         return CreateFontIndirectW(&lf);
@@ -719,7 +734,7 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_GETMINMAXINFO: {
             auto* mm = reinterpret_cast<MINMAXINFO*>(l);
-            mm->ptMinTrackSize = {s(860), s(600)};
+            mm->ptMinTrackSize = {s(820), s(560)};
             return 0;
         }
         case WM_ERASEBKGND:
