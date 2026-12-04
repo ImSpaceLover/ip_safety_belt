@@ -108,6 +108,43 @@ reported but never written back automatically (§4.4).
   against WireGuard, OpenVPN (TAP/DCO), IKEv2 and a split-tunnel corporate
   VPN.
 
+## Zero passthrough (0.0.2)
+
+### The race and how it is closed
+
+Passive DNS through ETW learns an address only *after* the app has received
+it. CI measured this: with only ETW, 6–7 of 8 connections to never-seen
+addresses got through.
+
+`enforce` therefore adds a **synchronous DNS gate**:
+
+1. NRPT rules, tagged `IpSafetyBelt`, send lookups for each configured
+   namespace (`example.com`, plus `.example.com` when subdomains are included)
+   to `127.0.0.1:53`. Other names are not affected.
+2. The gate forwards the query unchanged to the upstream DNS servers of the
+   interface carrying default traffic.
+3. It ingests the answer, recomputes the plan and commits the WFP
+   transaction.
+4. Only then does it reply.
+
+Because of this order, Windows' DNS client, and therefore the app, cannot get
+the address before the block exists. In CI, 0 of 8 connections got through.
+
+### Cutting open connections
+
+ALE filters judge new connections. Existing connections are cut in two ways:
+
+1. **WFP re-check:** replacing the filters (for example withdrawing a permit
+   when the VPN goes down) makes Windows re-check existing flows. Flows that
+   are now blocked are reset. This was measured with `--no-cut`.
+2. **Explicit reset:** after every plan change and network event, IPv4 TCP
+   connections to blocked addresses are reset with `SetTcpEntry(DELETE_TCB)`
+   unless their local address belongs to an interface that is trusted and up
+   *right now*.
+
+The stabilizer only delays *new* permits, so a VPN that stays up through
+unrelated network churn keeps its connections.
+
 ## Persistence
 
 `core/state_store` writes a line-based text file for the prototype. Phase 4

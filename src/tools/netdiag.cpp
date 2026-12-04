@@ -759,7 +759,7 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
                 ":" + std::to_string(c.remote_port) + " (pid " + std::to_string(c.pid) + ")");
         for (const auto& c : report.uncuttable)
             log("! IPv6 TCP to " + c.remote.to_string() + " (pid " + std::to_string(c.pid) +
-                ") cannot be reset from user mode; its packets are blocked by WFP");
+                ") has no user-mode reset API; WFP re-authorization of the changed filters cuts it");
         for (const auto& x : report.errors) log("error: " + x);
     };
 

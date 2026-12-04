@@ -30,6 +30,8 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 | Plain-text state file (rules, trusted interfaces, settings) | ✅ temporary. SQLite replaces it in Phase 4. |
 | Passive DNS through the `Microsoft-Windows-DNS-Client` event trace (`dns-monitor`) | ✅ 0.0.2, verified on Windows in CI |
 | WFP enforcement at connect time, permitted only via trusted interfaces, dynamic session (`enforce`) | ✅ 0.0.2 prototype, block, allow and recovery verified in CI |
+| Zero-passthrough DNS gate: NRPT sends configured domains to a local resolver that blocks before answering | ✅ 0.0.2. CI: 0 of 8 never-seen addresses got through, versus 6–7 of 8 without the gate. |
+| Cutting open connections when the trusted VPN is disabled or trust is removed | ✅ 0.0.2. CI: an open connection was reset about 1 s after trust was removed. |
 | TLS ClientHello parser (SNI, ALPN, ECH detection) | ✅ 0.0.2, unit-tested. Live capture is not wired up yet. |
 | Windows service, persistent filters, SQLite, UI, tray | ⏳ Phases 4–5 |
 

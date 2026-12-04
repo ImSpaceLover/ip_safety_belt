@@ -6,9 +6,12 @@
 //
 //   * IPv4 TCP: reset with SetTcpEntry(MIB_TCP_STATE_DELETE_TCB). The
 //     application sees an immediate "connection reset".
-//   * IPv6 TCP and UDP (e.g. QUIC): Windows has no supported API to reset
-//     them. They are reported; their packets are left to WFP re-authorization
-//     of existing flows, which happens when the filter set changes.
+//   * Any flow (IPv4/IPv6, TCP/UDP): changing the WFP filters makes Windows
+//     re-authorize existing ALE flows against the new filters. Measured on
+//     a Windows runner: an open TCP connection whose permit was withdrawn was
+//     reset (WSAECONNRESET) even with the explicit reset disabled. The
+//     SetTcpEntry reset is kept as an independent second mechanism for IPv4;
+//     IPv6 has no equivalent user-mode API and relies on re-authorization.
 #pragma once
 
 #include <cstdint>
