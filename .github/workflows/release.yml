@@ -1,0 +1,121 @@
+name: release
+
+# Publishes a GitHub release with the Windows build.
+#
+#  * Push a tag "vX.Y.Z" and the release is built from that tag.
+#  * Or run it manually (Actions -> release -> Run workflow) with a tag and,
+#    optionally, the commit/branch to build. This also works for commits that
+#    predate this workflow.
+#
+# Release notes come from docs/release-notes/<tag>.md when that file exists.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.0.2 (created if missing)'
+        required: true
+      ref:
+        description: 'Commit SHA or branch to build (default: the commit this run starts from)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      SOURCE_REF: ${{ github.event.inputs.ref || github.sha }}
+      PRERELEASE: ${{ github.event_name == 'push' || github.event.inputs.prerelease == 'true' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          path: src
+          fetch-depth: 0
+
+      - name: Check out release notes
+        uses: actions/checkout@v4
+        with:
+          path: meta
+          sparse-checkout: docs/release-notes
+
+      - name: Validate tag and project version
+        shell: pwsh
+        working-directory: src
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag '$env:TAG' must look like v1.2.3" }
+          $version = $Matches[1]
+          $cmake = Get-Content CMakeLists.txt -Raw
+          if ($cmake -notmatch "VERSION $([regex]::Escape($version))\b") {
+            throw "CMakeLists.txt at $env:SOURCE_REF does not declare VERSION $version"
+          }
+          "VERSION=$version" | Out-File -Append $env:GITHUB_ENV
+          "SHA=$(git rev-parse HEAD)" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build (MSVC, x64, Release)
+        working-directory: src
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release --parallel
+
+      - name: Test
+        working-directory: src
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "isb-netdiag-$env:VERSION-win-x64"
+          $stage = Join-Path $env:RUNNER_TEMP $name
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item src/build/Release/isb-netdiag.exe, src/build/Release/isb_tests.exe, src/README.md $stage
+          Copy-Item src/docs/ARCHITECTURE.md $stage
+          & "$stage/isb-netdiag.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "packaged binary does not run" }
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Compress-Archive -Path $stage -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File -Encoding ascii (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt')
+          "ZIP=$zip" | Out-File -Append $env:GITHUB_ENV
+          Write-Host "$name.zip sha256 $hash"
+
+      - name: Publish release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = "meta/docs/release-notes/$env:TAG.md"
+          if (-not (Test-Path $notes)) {
+            $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+            "Release $env:TAG built from $env:SHA." | Out-File -Encoding utf8 $notes
+          }
+          $sums = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG exists; replacing its assets."
+            gh release upload $env:TAG $env:ZIP $sums --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            $ghArgs = @('release', 'create', $env:TAG, $env:ZIP, $sums,
+                      '--repo', $env:GITHUB_REPOSITORY, '--target', $env:SHA,
+                      '--title', "IP Safety Belt $env:VERSION", '--notes-file', $notes)
+            if ($env:PRERELEASE -eq 'true') { $ghArgs += '--prerelease' }
+            gh @ghArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed" }
