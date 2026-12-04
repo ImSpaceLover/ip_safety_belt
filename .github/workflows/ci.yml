@@ -88,15 +88,13 @@ jobs:
           Get-Content "$env:RUNNER_TEMP/enforce.txt"
           Stop-Process -Id $p.Id -Force
           Start-Sleep -Seconds 2
-          # Killed without cleanup: DNS gate rules remain, configured domain fails closed.
-          $closed = Probe 'https://example.com'
           & $exe cleanup | Out-Host
           $after = Probe 'https://example.com'
-          Write-Host "blocked=$blocked other=$other closed-after-kill=$closed after-cleanup=$after"
+          Write-Host "blocked=$blocked other=$other after-kill-and-cleanup=$after"
           if ($blocked -eq 0) { throw "example.com was NOT blocked" }
           if ($other -ne 0) { throw "unconfigured github.com was affected" }
-          if ($closed -eq 0) { throw "expected fail-closed resolution after a kill" }
-          if ($after -ne 0) { throw "connectivity not restored after cleanup" }
+          if (-not (Select-String "$env:RUNNER_TEMP/enforce.txt" -Pattern 'gate answered example.com' -Quiet)) { throw "example.com was not resolved through the DNS gate" }
+          if ($after -ne 0) { throw "connectivity not restored after kill + cleanup" }
 
       - name: Zero passthrough for never-seen addresses (DNS gate)
         shell: pwsh

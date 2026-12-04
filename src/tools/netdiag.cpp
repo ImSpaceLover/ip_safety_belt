@@ -810,7 +810,11 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
                 if (!msg) return;
                 std::lock_guard<std::mutex> lock(m);
                 ctx.dns.ingest(*msg, Clock::now(), "dns-gate");
-                enforce_now(msg->questions.empty() ? "dns-gate" : ("dns-gate " + msg->questions[0].name).c_str());
+                std::string qname = msg->questions.empty() ? std::string("?") : msg->questions[0].name;
+                enforce_now(("dns-gate " + qname).c_str());
+                std::size_t n = 0;
+                for (const auto& a : msg->answers) n += a.address ? 1 : 0;
+                log("gate answered " + qname + " (" + std::to_string(n) + " addresses) after committing filters");
             },
             &err);
         if (gate_ok) gate_ok = win::install_nrpt_rules(ctx.state.rules, &err);
