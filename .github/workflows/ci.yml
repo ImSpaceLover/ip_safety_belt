@@ -255,7 +255,7 @@ jobs:
           '@
           # Also prints the window region as base64 so it can be read from the job log.
           function Shot([string]$name) {
-            $h = [W.U]::FindWindow('IpsbMainWindow', $null)
+            $h = [W.U]::FindWindow('IpsbMainWindow', [NullString]::Value)
             $r = New-Object W.U+RECT
             if ($h -ne [IntPtr]::Zero -and [W.U]::GetWindowRect($h, [ref]$r)) {
               $bmp = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
