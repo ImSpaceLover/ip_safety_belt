@@ -26,7 +26,15 @@ std::string error_message(unsigned long code) {
     wchar_t* buf = nullptr;
     DWORD n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                              nullptr, code, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
-    std::string msg = n ? to_utf8(std::wstring_view(buf, n)) : std::string();
+    if (n == 0) {
+        // WinHTTP (12xxx) error texts live in winhttp.dll, not the system table.
+        if (HMODULE winhttp = GetModuleHandleW(L"winhttp.dll")) {
+            n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_HMODULE |
+                                   FORMAT_MESSAGE_IGNORE_INSERTS,
+                               winhttp, code, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
+        }
+    }
+    std::string msg = n ? to_utf8(std::wstring_view(buf, n)) : std::string("error");
     if (buf) LocalFree(buf);
     while (!msg.empty() && (msg.back() == '\n' || msg.back() == '\r' || msg.back() == ' ')) msg.pop_back();
     return msg + " (" + std::to_string(code) + ")";
