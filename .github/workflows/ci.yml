@@ -182,6 +182,63 @@ jobs:
             }
           }
 
+      - name: Proxy mode (local proxy behind the system proxy, like a VPN client's proxy mode)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $state = Join-Path $env:RUNNER_TEMP "proxy-state.txt"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+          $py = (Get-Command python).Source
+          $proxy = Start-Process -FilePath $py -ArgumentList @('.github/scripts/connect_proxy.py', '18080') `
+                     -RedirectStandardOutput "$env:RUNNER_TEMP/proxy.log" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 2
+          function Out([string[]]$a) {
+            $o = (& $exe --state $state @a 2>&1 | Out-String)
+            Write-Host "> isb-netdiag $a`n$o"
+            return $o
+          }
+          try {
+            Set-ItemProperty $key ProxyEnable 1 -Type DWord
+            Set-ItemProperty $key ProxyServer '127.0.0.1:18080'
+            Set-ItemProperty $key ProxyOverride '<local>'
+            & $exe --state $state rule add example.com | Out-Null
+
+            $o = Out @('proxy')
+            if ($o -notmatch 'python') { throw "the listening program was not identified" }
+            if ($o -notmatch 'not trusted') { throw "proxy should start untrusted" }
+            $o = Out @('trust-proxy')
+            $o = Out @('status')
+            if ($o -notmatch 'Trusted proxy active: 127\.0\.0\.1:18080') { throw "trusted proxy not reported by status" }
+            $o = Out @('public-ip')
+            if ($o -notmatch 'Public IPv4  \S+  via system proxy \(python[^,]*, trusted\)') { throw "no public IP through the proxy" }
+            $o = Out @('check', 'example.com')
+            if ($o -notmatch 'allow \(trusted-proxy\)') { throw "check did not report the proxied path" }
+
+            # Enforcement: no trusted interface, so the proxy's own onward
+            # connection to example.com goes direct and must be blocked, while
+            # unconfigured sites through the same proxy keep working.
+            $log = "$env:RUNNER_TEMP/proxy-enforce.log"
+            $p = Start-Process -FilePath $exe -ArgumentList @('--state', $state, 'enforce', '--seconds', '90') `
+                   -RedirectStandardOutput $log -PassThru -NoNewWindow
+            for ($i = 0; $i -lt 60 -and -not (Select-String $log -Pattern 'Enforcing:' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
+            curl.exe -s -o NUL --max-time 10 -x http://127.0.0.1:18080 https://example.com; $viaProxyBlocked = $LASTEXITCODE
+            curl.exe -s -o NUL --max-time 10 -x http://127.0.0.1:18080 https://github.com; $viaProxyOther = $LASTEXITCODE
+            Stop-Process -Id $p.Id -Force
+            & $exe cleanup | Out-Null
+            Get-Content $log
+            Write-Host "proxy -> example.com (proxy routes it direct): curl exit $viaProxyBlocked ; proxy -> github.com: curl exit $viaProxyOther"
+            if (-not (Select-String $log -Pattern 'Trusted proxy active' -Quiet)) { throw "enforce did not log the proxy state" }
+            if ($viaProxyBlocked -eq 0) { throw "the proxy's direct connection to a configured domain was NOT blocked" }
+            if ($viaProxyOther -ne 0) { throw "unconfigured site through the proxy was affected" }
+          } finally {
+            Set-ItemProperty $key ProxyEnable 0 -Type DWord
+            Remove-ItemProperty $key ProxyServer -EA 0
+            Remove-ItemProperty $key ProxyOverride -EA 0
+            Stop-Process -Id $proxy.Id -Force -EA 0
+            Get-Content "$env:RUNNER_TEMP/proxy.log" -EA 0
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: isb-netdiag-msvc

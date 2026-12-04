@@ -7,10 +7,6 @@
 
 #include <winhttp.h>
 
-#ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
-#define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4
-#endif
-
 namespace isb::win {
 
 namespace {
@@ -82,18 +78,17 @@ HttpResult https_get(HINTERNET session, const PublicIpEndpoint& ep) {
 
 }  // namespace
 
-PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms) {
+PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms, const std::string& via_proxy) {
     PublicIpFetch out;
     out.observation.family = family;
     out.observation.unix_time = static_cast<std::int64_t>(std::time(nullptr));
 
-    Handle session(WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                               WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session) {
-        // Older Windows builds without automatic proxy support.
-        session.h = WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    }
+    std::wstring proxy = to_wide(via_proxy);
+    Handle session(via_proxy.empty()
+                       ? WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+                                     WINHTTP_NO_PROXY_BYPASS, 0)
+                       : WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(),
+                                     WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) {
         out.observation.error = "WinHttpOpen: " + error_message(GetLastError());
         return out;

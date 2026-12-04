@@ -5,9 +5,11 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/network.hpp"
 #include "core/policy.hpp"
+#include "core/proxy.hpp"
 #include "core/rules.hpp"
 
 namespace isb {
@@ -16,6 +18,7 @@ struct AppState {
     RuleSet rules;
     TrustStore trust;
     PolicySettings settings;
+    std::vector<TrustedProxy> proxies;  // trusted local proxy programs
 };
 
 std::string serialize_state(const AppState& state);

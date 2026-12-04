@@ -93,6 +93,8 @@ std::string serialize_state(const AppState& state) {
           << " alias=" << encode(t.alias) << " description=" << encode(t.description)
           << " endpoints=" << endpoints << " created=" << t.created_unix << " updated=" << t.updated_unix << "\n";
     }
+    for (const auto& p : state.proxies)
+        o << "proxy program=" << encode(p.program) << " created=" << p.created_unix << "\n";
     return o.str();
 }
 
@@ -159,6 +161,15 @@ AppState parse_state(std::string_view text, std::string* warnings) {
             t.created_unix = to_i64(f["created"]);
             t.updated_unix = to_i64(f["updated"]);
             state.trust.upsert(std::move(t));
+        } else if (kind == "proxy") {
+            TrustedProxy p;
+            p.program = f["program"];
+            p.created_unix = to_i64(f["created"]);
+            if (p.program.empty()) {
+                warn("line " + std::to_string(line_no) + ": proxy without program");
+                continue;
+            }
+            if (!find_trusted_proxy(state.proxies, p.program)) state.proxies.push_back(std::move(p));
         }
     }
     return state;

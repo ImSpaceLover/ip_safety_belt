@@ -1,9 +1,10 @@
 // isb-netdiag - IP Safety Belt route-aware domain blocking (command-line tool).
 //
-// Enumerates interfaces, lets the user mark trusted VPN interfaces, manages
-// domain rules, checks the public IP over HTTPS, and shows - as a dry run -
-// what the route-aware policy engine WOULD do for each configured domain.
-// It does not filter traffic: enforcement arrives in phase 3.
+// Enumerates interfaces, lets the user mark trusted VPN interfaces and
+// trusted local proxies, manages domain rules, checks the public IP over
+// HTTPS, shows what the route-aware policy engine decides for each configured
+// domain, and - with `enforce` - blocks configured domains outside trusted
+// VPN interfaces.
 
 #include <algorithm>
 #include <atomic>
@@ -27,6 +28,7 @@
 #include "core/event_log.hpp"
 #include "core/network.hpp"
 #include "core/policy.hpp"
+#include "core/proxy.hpp"
 #include "core/public_ip.hpp"
 #include "core/rules.hpp"
 #include "core/state_store.hpp"
@@ -41,6 +43,7 @@
 #include "platform/windows/win_connections.hpp"
 #include "platform/windows/win_dns_forwarder.hpp"
 #include "platform/windows/win_nrpt.hpp"
+#include "platform/windows/win_proxy.hpp"
 
 using namespace isb;
 
@@ -87,9 +90,29 @@ struct Context {
     AppState state;
     NetworkSnapshot snapshot;
     DnsAttributionCache dns;
-    PublicIpTracker public_ip;
+    PublicIpTracker public_ip;   // checks that bypass any proxy
+    PublicIpTracker proxy_ip;    // checks made through the system proxy
+    ProxyAssessment proxy;
+    SystemProxyConfig proxy_config;
     EventLog log;
 };
+
+const ProxyAssessment& refresh_proxy(Context& ctx) {
+    ctx.proxy_config = win::read_system_proxy();
+    std::optional<ProxyListener> listener;
+    if (const ProxyServer* srv = proxy_for_https(ctx.proxy_config)) listener = win::find_proxy_listener(*srv);
+    ctx.proxy = assess_proxy(ctx.proxy_config, listener, ctx.state.proxies);
+    return ctx.proxy;
+}
+
+std::string program_name(const std::string& path) {
+    auto slash = path.find_last_of("\\/");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+bool proxy_in_use(const ProxyAssessment& p) {
+    return p.state == ProxyState::Trusted || p.state == ProxyState::Untrusted;
+}
 
 bool load_state(Context& ctx) {
     std::ifstream in(std::filesystem::path(win::to_wide(ctx.state_path)), std::ios::binary);
@@ -214,8 +237,16 @@ int cmd_status(Context& ctx) {
     print_route("IPv4 default     ", s.ipv4);
     print_route("IPv6 default     ", s.ipv6);
     std::cout << "Trusted VPN up   " << (s.trusted_vpn_operational ? "yes" : "no") << "\n";
+    const auto& p = refresh_proxy(ctx);
+    std::cout << "System proxy     " << p.summary << "\n";
+    if (p.state == ProxyState::Trusted)
+        std::cout << "                 Apps that use the system proxy (most browsers) reach configured domains\n"
+                     "                 through it. Other apps, and anything the proxy itself sends direct, follow\n"
+                     "                 the route above.\n";
+    else if (p.state == ProxyState::Untrusted && !p.program.empty())
+        std::cout << "                 If this is your VPN client in proxy mode: isb-netdiag trust-proxy\n";
     std::cout << "Filtering        " << (ctx.state.settings.filtering_enabled ? "enabled" : "DISABLED")
-              << " (dry run - this prototype does not enforce)\n";
+              << " (blocking happens only while 'isb-netdiag enforce' runs)\n";
     std::cout << "Enabled rules    " << ctx.state.rules.enabled_count() << "\n";
     auto candidates = win::tunnel_endpoint_candidates(ctx.snapshot);
     if (!candidates.empty())
@@ -266,9 +297,38 @@ void check_public_ip(Context& ctx, bool verbose) {
     }
 }
 
+// Public IP as seen through the system proxy (the VPN exit, in proxy mode).
+void check_public_ip_via_proxy(Context& ctx, bool verbose) {
+    const auto& p = ctx.proxy;
+    if (!proxy_in_use(p) || !p.server) return;
+    std::string label = "via system proxy (" + (p.program.empty() ? p.server->to_string() : program_name(p.program)) +
+                        (p.state == ProxyState::Trusted ? ", trusted)" : ", not trusted)");
+    if (p.server->scheme == "socks") {
+        if (verbose) std::cout << "[" << clock_text() << "] Public IP " << label << ": not checked (SOCKS-only proxy)\n";
+        return;
+    }
+    for (AddressFamily fam : {AddressFamily::V4, AddressFamily::V6}) {
+        auto f = win::fetch_public_ip(fam, 8000, p.server->to_string());
+        auto change = ctx.proxy_ip.record(f.observation);
+        const auto& o = f.observation;
+        if (verbose || change) {
+            std::cout << "[" << clock_text() << "] Public " << to_string(fam) << "  ";
+            if (o.address)
+                std::cout << o.address->to_string() << "  " << label << "  (" << o.source << ")\n";
+            else
+                std::cout << "unavailable " << label << "  (" << o.error << ")\n";
+        }
+        if (change && change->previous)
+            std::cout << "  ! Public " << to_string(fam) << " through the proxy changed: " << change->previous->to_string()
+                      << " -> " << change->current.to_string() << "\n";
+    }
+}
+
 int cmd_public_ip(Context& ctx) {
     if (!refresh_snapshot(ctx)) return 1;
+    refresh_proxy(ctx);
     check_public_ip(ctx, true);
+    check_public_ip_via_proxy(ctx, true);
     return 0;
 }
 
@@ -322,6 +382,7 @@ Decision evaluate(Context& ctx, const IpAddress& a, bool settling, std::optional
 
 int cmd_check(Context& ctx, const std::vector<std::string>& names) {
     if (!refresh_snapshot(ctx)) return 1;
+    refresh_proxy(ctx);
     for (const auto& raw : names) {
         auto parsed = parse_domain_input(raw);
         if (!parsed.domain) {
@@ -332,6 +393,22 @@ int cmd_check(Context& ctx, const std::vector<std::string>& names) {
         std::cout << name << "\n";
         auto addrs = resolve_into_cache(ctx, name, true);
         if (addrs.empty()) std::cout << "  no addresses from the system resolver\n";
+        if (proxy_in_use(ctx.proxy) && ctx.state.rules.match(name)) {
+            const auto& p = ctx.proxy;
+            std::string who = p.program.empty() ? "pid " + std::to_string(p.pid) : program_name(p.program);
+            if (proxy_bypassed(ctx.proxy_config.bypass, name))
+                std::cout << "  via system proxy  bypassed (proxy exception list) - judged like any direct connection below\n";
+            else if (p.state == ProxyState::Trusted)
+                std::cout << "  via system proxy  allow (trusted-proxy) apps connect to " << p.server->to_string() << " ("
+                          << who << "), which carries the request on.\n"
+                          << "                    If the proxy's own routing sends this name direct, that connection is\n"
+                          << "                    judged like any direct connection below.\n";
+            else
+                std::cout << "  via system proxy  not filtered: apps connect to " << p.server->to_string() << " (" << who
+                          << "), which is NOT trusted.\n"
+                          << "                    Its onward connections are judged like any direct connection below.\n"
+                          << "                    If it is your VPN client in proxy mode: isb-netdiag trust-proxy\n";
+        }
         for (const auto& a : addrs) {
             // Evaluate as a TLS connection to this name (SNI visible), and as
             // a connection where only the address is known.
@@ -344,7 +421,7 @@ int cmd_check(Context& ctx, const std::vector<std::string>& names) {
                       << ") " << addr_only.explanation << "\n";
         }
     }
-    std::cout << "\nDry run: nothing was blocked. Enforcement is implemented in phase 3.\n";
+    std::cout << "\nDry run: nothing was blocked. 'isb-netdiag enforce' applies these decisions.\n";
     return 0;
 }
 
@@ -366,6 +443,69 @@ int cmd_trust(Context& ctx, const std::string& token, bool trusted) {
     if (!save_state(ctx)) return 1;
     std::cout << (trusted ? "Trusted: " : "Untrusted: ") << i->alias << " " << i->guid << " (" << i->description
               << ")\n";
+    return 0;
+}
+
+int cmd_proxy(Context& ctx) {
+    const auto& p = refresh_proxy(ctx);
+    const auto& c = ctx.proxy_config;
+    std::cout << "System proxy     " << (c.enabled ? "on" : "off") << "\n";
+    for (const auto& srv : c.servers)
+        std::cout << "  Server         " << (srv.scheme.empty() ? "all" : srv.scheme) << " = " << srv.to_string() << "\n";
+    if (!c.bypass.empty()) {
+        std::cout << "  Exceptions     ";
+        for (std::size_t i = 0; i < c.bypass.size(); ++i) std::cout << (i ? "; " : "") << c.bypass[i];
+        std::cout << "\n";
+    }
+    if (!c.pac_url.empty()) std::cout << "  Setup script   " << c.pac_url << " (not evaluated)\n";
+    if (c.auto_detect) std::cout << "  Auto-detect    on (not evaluated)\n";
+    if (p.server) std::cout << "  Used for HTTPS " << p.server->to_string() << "\n";
+    if (proxy_in_use(p))
+        std::cout << "  Listening      " << (p.program.empty() ? "(program not readable - run as administrator)" : p.program)
+                  << " (pid " << p.pid << ")\n";
+    std::cout << "State            " << p.summary << "\n";
+    if (!ctx.state.proxies.empty()) {
+        std::cout << "Trusted proxy programs:\n";
+        for (const auto& t : ctx.state.proxies) std::cout << "  " << t.program << "\n";
+    }
+    if (p.state == ProxyState::Untrusted && !p.program.empty())
+        std::cout << "\nIf this is your VPN client in proxy mode, trust it with: isb-netdiag trust-proxy\n";
+    return 0;
+}
+
+int cmd_trust_proxy(Context& ctx, const std::vector<std::string>& args, bool trusted) {
+    std::string program;
+    if (!args.empty()) {
+        program = args[0];
+    } else {
+        const auto& p = refresh_proxy(ctx);
+        if (!proxy_in_use(p)) {
+            std::cerr << "error: " << p.summary << ". Turn on your VPN client's proxy mode first, or pass the program path.\n";
+            return 1;
+        }
+        if (p.program.empty()) {
+            std::cerr << "error: cannot read the path of pid " << p.pid
+                      << " (it may run elevated). Run this as administrator, or pass the program path.\n";
+            return 1;
+        }
+        program = p.program;
+    }
+    auto& list = ctx.state.proxies;
+    auto it = std::find_if(list.begin(), list.end(), [&](const TrustedProxy& t) { return same_program(t.program, program); });
+    if (trusted) {
+        if (it == list.end()) list.push_back({program, now_unix()});
+    } else {
+        if (it == list.end()) {
+            std::cerr << "error: '" << program << "' is not a trusted proxy program\n";
+            return 1;
+        }
+        list.erase(it);
+    }
+    if (!save_state(ctx)) return 1;
+    std::cout << (trusted ? "Trusted proxy program: " : "No longer trusted: ") << program << "\n";
+    if (trusted)
+        std::cout << "Apps that use the system proxy while this program serves it are reported as going through\n"
+                     "your VPN. Connections the program itself makes directly are still blocked for configured domains.\n";
     return 0;
 }
 
@@ -579,6 +719,15 @@ int cmd_watch(Context& ctx, int interval_seconds) {
             last_status = summary.status;
         }
 
+        {
+            std::string before = ctx.proxy.summary;
+            const auto& p = refresh_proxy(ctx);
+            if (p.summary != before) {
+                std::cout << "[" << clock_text() << "] " << p.summary << "\n";
+                if (proxy_in_use(p)) next_ip_check = std::min(next_ip_check, now);
+            }
+        }
+
         if (!settling && reevaluate_after_settle) {
             reevaluate_after_settle = false;
             next_ip_check = now;  // public IP may have changed with the route
@@ -608,6 +757,7 @@ int cmd_watch(Context& ctx, int interval_seconds) {
 
         if (now >= next_ip_check && !settling) {
             check_public_ip(ctx, first_ip_check);  // afterwards only changes are printed
+            check_public_ip_via_proxy(ctx, first_ip_check);
             first_ip_check = false;
             next_ip_check = Clock::now() + std::chrono::seconds(interval_seconds);
         }
@@ -905,6 +1055,8 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
                 log("Connection: " + describe(summary.status));
                 last_status = summary.status;
             }
+            std::string before = ctx.proxy.summary;
+            if (refresh_proxy(ctx).summary != before) log(ctx.proxy.summary);
             enforce_now(changed ? "network change" : (config_changed ? "configuration" : "periodic"));
         }
         if (rules_changed && gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) log("warning: " + err);
@@ -978,6 +1130,9 @@ void print_usage() {
                  "  trust <GUID|alias|index>      Mark an interface as a trusted VPN\n"
                  "  untrust <GUID|alias|index>    Remove trust\n"
                  "  endpoint add|remove <GUID> <address>   VPN server address (outer transport)\n"
+                 "  proxy                         System proxy and the program serving it (VPN proxy mode)\n"
+                 "  trust-proxy [program]         Trust the program serving the system proxy (default: current)\n"
+                 "  untrust-proxy [program]       Remove proxy trust\n"
                  "  rule add <domain> [--exact] [--use-current-ip]\n"
                  "  rule list | enable | disable | remove | use-current-ip <id>\n"
                  "  rule edit <id> <domain> [--exact|--subdomains]\n"
@@ -1030,6 +1185,9 @@ int wmain(int argc, wchar_t** argv) {
     if (cmd == "trust" && rest.size() == 1) return cmd_trust(ctx, rest[0], true);
     if (cmd == "untrust" && rest.size() == 1) return cmd_trust(ctx, rest[0], false);
     if (cmd == "endpoint") return cmd_endpoint(ctx, rest);
+    if (cmd == "proxy") return cmd_proxy(ctx);
+    if (cmd == "trust-proxy" && rest.size() <= 1) return cmd_trust_proxy(ctx, rest, true);
+    if (cmd == "untrust-proxy" && rest.size() <= 1) return cmd_trust_proxy(ctx, rest, false);
     if (cmd == "rule") return cmd_rule(ctx, rest);
     if (cmd == "filtering") return cmd_filtering(ctx, rest);
     auto int_flag = [&](const char* name, int fallback) {

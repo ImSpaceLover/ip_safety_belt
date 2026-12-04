@@ -2,6 +2,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "core/public_ip.hpp"
 
@@ -17,6 +18,11 @@ struct PublicIpFetch {
 
 // Tries the default endpoints for `family` in order. Sends nothing but a
 // plain HTTPS GET with a generic User-Agent (spec 13).
-PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms = 5000);
+//
+// With an empty `via_proxy` the request bypasses every proxy, so it shows the
+// address of the route the OS picks (the ISP identity when that route is
+// direct). With "host:port" it goes through that HTTP proxy instead and
+// shows the address the proxy's traffic leaves from (e.g. a VPN server).
+PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms = 5000, const std::string& via_proxy = {});
 
 }  // namespace isb::win
