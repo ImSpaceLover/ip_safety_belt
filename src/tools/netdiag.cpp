@@ -781,23 +781,15 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
         std::chrono::seconds(600), &err);
     if (!etw_ok) log("warning: passive DNS unavailable: " + err);
 
-    // Initial state: snapshot, resolve rule domains, block, cut.
     {
         std::lock_guard<std::mutex> lock(m);
         refresh_snapshot(ctx);
-        for (const auto& r : ctx.state.rules.all()) {
-            if (!r.enabled) continue;
-            for (const auto& n : {r.domain, "www." + r.domain}) {
-                DnsMessage msg;
-                win::resolve_with_system(n, msg, nullptr);
-                ctx.dns.ingest(msg, Clock::now(), "system-resolver");
-            }
-        }
         std::lock_guard<std::mutex> ul(upstream_mutex);
         upstreams = pick_upstreams(ctx);
-        enforce_now("start");
     }
 
+    // Start the DNS gate first: rules left over from a crashed run already
+    // point at it, and the seeding queries below may be routed through it.
     bool gate_ok = false;
     if (opt.sync_dns) {
         gate_ok = forwarder.start(
@@ -817,11 +809,28 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
                 log("gate answered " + qname + " (" + std::to_string(n) + " addresses) after committing filters");
             },
             &err);
-        if (gate_ok) gate_ok = win::install_nrpt_rules(ctx.state.rules, &err);
-        if (!gate_ok) {
-            log("warning: synchronous DNS gate unavailable (" + err + "); new addresses are blocked after a short delay");
-            forwarder.stop();
+        if (!gate_ok) log("warning: synchronous DNS gate unavailable (" + err + ")");
+    }
+
+    // Seed rule domains (outside `m`), block, cut.
+    {
+        std::vector<std::string> names;
+        {
+            std::lock_guard<std::mutex> lock(m);
+            for (const auto& r : ctx.state.rules.all())
+                if (r.enabled) names.insert(names.end(), {r.domain, "www." + r.domain});
         }
+        std::vector<DnsMessage> answers(names.size());
+        for (std::size_t k = 0; k < names.size(); ++k) win::resolve_with_system(names[k], answers[k], nullptr);
+        std::lock_guard<std::mutex> lock(m);
+        for (const auto& msg : answers) ctx.dns.ingest(msg, Clock::now(), "system-resolver");
+        enforce_now("start");
+    }
+
+    if (gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) {
+        log("warning: synchronous DNS gate unavailable (" + err + "); new addresses are blocked after a short delay");
+        forwarder.stop();
+        gate_ok = false;
     }
 
     {
@@ -850,16 +859,38 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
         if (g_stop) break;
 
         // Live configuration changes (rules, trust, settings).
-        bool rules_changed = false;
+        bool config_changed = false, rules_changed = false;
         if (auto s = file_stamp(ctx.state_path); s != stamp) {
             stamp = s;
             std::lock_guard<std::mutex> lock(m);
             std::string before = serialize_state(ctx.state);
+            AppState rules_before;
+            rules_before.rules = ctx.state.rules;
             load_state(ctx);
             if (serialize_state(ctx.state) != before) {
                 log("Configuration reloaded");
-                rules_changed = true;
+                config_changed = true;
+                AppState rules_after;
+                rules_after.rules = ctx.state.rules;
+                rules_changed = serialize_state(rules_before) != serialize_state(rules_after);
             }
+        }
+
+        // Re-resolve rule domains WITHOUT holding `m`: with the DNS gate active
+        // these queries are answered by our own forwarder, which needs `m`.
+        if (Clock::now() >= next_seed || rules_changed) {
+            std::vector<std::string> domains;
+            {
+                std::lock_guard<std::mutex> lock(m);
+                for (const auto& r : ctx.state.rules.all())
+                    if (r.enabled) domains.push_back(r.domain);
+            }
+            std::vector<DnsMessage> answers(domains.size());
+            for (std::size_t k = 0; k < domains.size(); ++k) win::resolve_with_system(domains[k], answers[k], nullptr);
+            std::lock_guard<std::mutex> lock(m);
+            for (const auto& msg : answers) ctx.dns.ingest(msg, Clock::now(), "system-resolver");
+            ctx.dns.expire(Clock::now());
+            next_seed = Clock::now() + std::chrono::seconds(60);
         }
 
         {
@@ -869,22 +900,12 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
                 std::lock_guard<std::mutex> ul(upstream_mutex);
                 upstreams = pick_upstreams(ctx);
             }
-            if (Clock::now() >= next_seed || rules_changed) {
-                for (const auto& r : ctx.state.rules.all()) {
-                    if (!r.enabled) continue;
-                    DnsMessage msg;
-                    win::resolve_with_system(r.domain, msg, nullptr);
-                    ctx.dns.ingest(msg, Clock::now(), "system-resolver");
-                }
-                ctx.dns.expire(Clock::now());
-                next_seed = Clock::now() + std::chrono::seconds(60);
-            }
             auto summary = current_summary(ctx, false);
             if (!last_status || *last_status != summary.status) {
                 log("Connection: " + describe(summary.status));
                 last_status = summary.status;
             }
-            enforce_now(changed ? "network change" : (rules_changed ? "configuration" : "periodic"));
+            enforce_now(changed ? "network change" : (config_changed ? "configuration" : "periodic"));
         }
         if (rules_changed && gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) log("warning: " + err);
     }
