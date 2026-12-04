@@ -1,14 +1,6 @@
 // IP Safety Belt - address -> domain attribution cache built from DNS answers.
-//
-// Every address learned from DNS is stored together with the *resolution
-// chains* that produced it. A chain starts at the name an application asked
-// for (the root) and follows CNAMEs down to the owner of the A/AAAA record:
-//
-//     www.example.com -> example.com.cdn.net -> edge-12.cdn.net = 203.0.113.7
-//
-// Keeping whole chains lets the policy engine tell a CNAME hop of a
-// configured domain (not "unrelated") apart from a genuinely different site
-// that happens to share the same CDN address (ambiguous).
+// Stores whole CNAME chains (queried name -> ... -> A/AAAA owner) per address, so a
+// CNAME hop of a configured domain is not mistaken for an unrelated site on a shared CDN IP.
 #pragma once
 
 #include <chrono>
@@ -30,9 +22,7 @@ using TimePoint = Clock::time_point;
 struct DnsCacheOptions {
     std::chrono::seconds min_ttl{10};
     std::chrono::seconds max_ttl{std::chrono::hours(24)};
-    // Applications and the OS keep using answers for a while after the TTL
-    // runs out (connection reuse, happy-eyeballs fallbacks, browser caches).
-    // Within this window a mapping is still reported, but marked stale.
+    // Apps keep using answers past their TTL; within this window mappings are reported as stale.
     std::chrono::seconds stale_grace{std::chrono::minutes(10)};
     std::size_t max_addresses = 100000;
     std::size_t max_chains_per_address = 64;

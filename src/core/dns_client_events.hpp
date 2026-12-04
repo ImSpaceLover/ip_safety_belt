@@ -1,14 +1,8 @@
 // IP Safety Belt - decoding of Windows DNS Client ETW results.
 //
-// The Microsoft-Windows-DNS-Client provider reports each completed query as
-// a name, a status and a "QueryResults" string such as
-//
-//     type:  5 example.com.cdn.net;::ffff:93.184.215.14;2606:2800::1;
-//
-// CNAME targets appear as "type: 5 <name>" in chain order, addresses as
-// literal IPs (IPv4 written IPv4-mapped). TTLs are not included, so callers
-// supply the TTL to assume. Parsing lives in the portable core so it can be
-// unit-tested; the ETW session itself is platform code.
+// "QueryResults" format:  type:  5 example.com.cdn.net;::ffff:93.184.215.14;2606:2800::1;
+// CNAME targets appear as "type: 5 <name>" in chain order; IPv4 is written IPv4-mapped.
+// TTLs are not included, so callers supply the TTL to assume.
 #pragma once
 
 #include <chrono>

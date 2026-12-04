@@ -1,9 +1,5 @@
-// IP Safety Belt - TLS ClientHello inspection (spec 7.1, 7.3).
-//
-// Extracts the Server Name Indication from the first bytes a client sends on
-// a TLS connection, and detects Encrypted Client Hello. With ECH the visible
-// SNI is only the provider's public "outer" name, so callers must not use it
-// for domain attribution. Nothing is decrypted.
+// IP Safety Belt - TLS ClientHello SNI extraction and ECH detection (nothing is decrypted).
+// With ECH the visible SNI is only the provider's outer name: do not use it for attribution.
 #pragma once
 
 #include <cstddef>

@@ -10,19 +10,14 @@ namespace ipsb::win {
 
 struct PublicIpFetch {
     PublicIpObservation observation;  // .path is left Unknown; the caller classifies it
-    // Addresses of the TCP connection WinHTTP actually used. The local
-    // address identifies the egress interface of the check request.
+    // Endpoints of the connection WinHTTP used; local identifies the egress interface.
     std::optional<IpAddress> local_address;
     std::optional<IpAddress> remote_address;
 };
 
-// Tries the default endpoints for `family` in order. Sends nothing but a
-// plain HTTPS GET with a generic User-Agent (spec 13).
-//
-// With an empty `via_proxy` the request bypasses every proxy, so it shows the
-// address of the route the OS picks (the ISP identity when that route is
-// direct). With "host:port" it goes through that HTTP proxy instead and
-// shows the address the proxy's traffic leaves from (e.g. a VPN server).
+// Tries the default endpoints for `family` in order; a plain GET with a generic User-Agent.
+// Empty `via_proxy` bypasses all proxies (shows the OS route's address); "host:port" goes
+// through that HTTP proxy (shows its exit address).
 PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms = 5000, const std::string& via_proxy = {});
 
 }  // namespace ipsb::win

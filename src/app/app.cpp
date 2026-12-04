@@ -219,6 +219,10 @@ std::string serialize_status(const EngineStatus& s) {
     line("connection", s.connection);
     line("trusted_path", s.trusted_path ? "1" : "0");
     line("proxy", s.proxy);
+    line("connection_code", std::to_string(s.connection_code));
+    line("proxy_state", std::to_string(s.proxy_state));
+    line("proxy_server", s.proxy_server);
+    line("proxy_program", s.proxy_program);
     line("blocked_addresses", std::to_string(s.blocked_addresses));
     line("filters", std::to_string(s.filters));
     line("enabled_rules", std::to_string(s.enabled_rules));
@@ -248,6 +252,10 @@ std::optional<EngineStatus> parse_status(const std::string& text) {
         else if (k == "connection") s.connection = v;
         else if (k == "trusted_path") s.trusted_path = v == "1";
         else if (k == "proxy") s.proxy = v;
+        else if (k == "connection_code") s.connection_code = static_cast<int>(num(v));
+        else if (k == "proxy_state") s.proxy_state = static_cast<int>(num(v));
+        else if (k == "proxy_server") s.proxy_server = v;
+        else if (k == "proxy_program") s.proxy_program = v;
         else if (k == "blocked_addresses") s.blocked_addresses = static_cast<std::size_t>(num(v));
         else if (k == "filters") s.filters = static_cast<std::size_t>(num(v));
         else if (k == "enabled_rules") s.enabled_rules = static_cast<std::size_t>(num(v));
@@ -328,6 +336,10 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
                                                summary_now->status == ConnectionStatus::TrustedVpnSplit)) ||
                               ctx.proxy.state == ProxyState::Trusted;
         status.proxy = ctx.proxy.summary;
+        status.connection_code = summary_now ? static_cast<int>(summary_now->status) : -1;
+        status.proxy_state = static_cast<int>(ctx.proxy.state);
+        status.proxy_server = ctx.proxy.server ? ctx.proxy.server->to_string() : "";
+        status.proxy_program = ctx.proxy.program;
         status.enabled_rules = ctx.state.rules.enabled_count();
         status.filtering_enabled = ctx.state.settings.filtering_enabled;
         status.strict = ctx.state.settings.ambiguous_domain == UncertaintyPolicy::Block;

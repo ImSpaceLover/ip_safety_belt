@@ -1,9 +1,7 @@
-// Self-installer: copies the binaries to Program Files, protects the data
-// folder, registers the service, the sign-in tray icon, a Start menu entry
-// and an "Installed apps" entry with an uninstaller.
 #include <thread>
 
 #include "gui/common.hpp"
+#include "gui/i18n.hpp"
 #include "platform/windows/win_nrpt.hpp"
 #include "platform/windows/win_util.hpp"
 
@@ -19,8 +17,7 @@ namespace ipsb::gui {
 
 namespace {
 
-// SYSTEM and Administrators: full control. Users: read (status, events) only.
-// Settings therefore can only be changed with administrator rights.
+// SYSTEM and Administrators: full control. Users: read only, so settings need admin rights.
 constexpr wchar_t kDataDirSddl[] = L"D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
 
 struct Report {
@@ -31,7 +28,9 @@ struct Report {
 
 bool fail(Report& r, const std::wstring& what) {
     std::wstring msg = what + L": " + win::to_wide(win::error_message(GetLastError()));
-    if (!r.quiet) MessageBoxW(nullptr, (r.text + L"\n" + msg).c_str(), kProductName, MB_ICONERROR);
+    if (!r.quiet)
+        MessageBoxW(nullptr, (std::wstring(tr(S::InstallFailed)) + L"\n\n" + r.text + msg).c_str(), kProductName,
+                    MB_ICONERROR);
     return false;
 }
 
@@ -131,8 +130,7 @@ bool create_shortcut(const std::wstring& link, const std::wstring& target, const
     return ok;
 }
 
-// Starts `exe` with the user's normal (non-elevated) rights by asking
-// Explorer to launch it.
+// Launching via Explorer drops elevation.
 void launch_unelevated(const std::wstring& exe) {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + exe + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
@@ -188,7 +186,7 @@ int install(bool quiet) {
         }
     }
     SERVICE_DESCRIPTIONW desc{const_cast<LPWSTR>(
-        L"Blocks configured domains unless their traffic goes through a trusted VPN interface or proxy.")};
+        L"Blocks configured domains outside a trusted VPN or proxy.")};
     ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
     // Restart after any failure (crash or failed start): 2 s, 5 s, then every 30 s.
     SC_ACTION actions[3] = {{SC_ACTION_RESTART, 2000}, {SC_ACTION_RESTART, 5000}, {SC_ACTION_RESTART, 30000}};
@@ -209,7 +207,7 @@ int install(bool quiet) {
     wait_for_state(svc, SERVICE_RUNNING, 30);
     CloseServiceHandle(svc);
     CloseServiceHandle(scm);
-    r.step(L"Service \"IP Safety Belt\" installed and started (starts automatically with Windows)");
+    r.step(L"Service installed and started (starts with Windows)");
 
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kRunKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) ==
@@ -234,11 +232,10 @@ int install(bool quiet) {
         set_reg_dword(key, L"EstimatedSize", 2048);
         RegCloseKey(key);
     }
-    r.step(L"Tray icon at sign-in, Start menu entry and uninstaller registered");
+    r.step(L"Tray icon, Start menu entry and uninstaller registered");
 
     if (!quiet) {
-        MessageBoxW(nullptr, (L"IP Safety Belt " IPSB_VERSION_W L" is installed.\n\n" + r.text).c_str(), kProductName,
-                    MB_ICONINFORMATION);
+        MessageBoxW(nullptr, trf(S::InstallDone, IPSB_VERSION_W).c_str(), kProductName, MB_ICONINFORMATION);
         launch_unelevated(exe);
     }
     return 0;
@@ -252,10 +249,7 @@ int uninstall(bool quiet, bool purge) {
         auto rc = run_elevated(args);
         return rc ? static_cast<int>(*rc) : 1;
     }
-    if (!quiet && MessageBoxW(nullptr,
-                              L"Uninstall IP Safety Belt?\n\nConfigured domains will no longer be blocked. Your "
-                              L"settings are kept in the data folder unless you uninstall with --purge.",
-                              kProductName, MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (!quiet && MessageBoxW(nullptr, tr(S::UninstallConfirm), kProductName, MB_YESNO | MB_ICONQUESTION) != IDYES)
         return 1;
 
     const std::wstring dir = install_directory();
@@ -297,7 +291,7 @@ int uninstall(bool quiet, bool purge) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
     }
-    if (!quiet) MessageBoxW(nullptr, L"IP Safety Belt was uninstalled.", kProductName, MB_ICONINFORMATION);
+    if (!quiet) MessageBoxW(nullptr, tr(S::UninstallDone), kProductName, MB_ICONINFORMATION);
     return 0;
 }
 

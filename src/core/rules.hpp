@@ -16,8 +16,7 @@ struct DomainRule {
     std::int64_t id = 0;
     std::string domain;  // normalized
     MatchMode match = MatchMode::IncludeSubdomains;
-    // Public ISP identity recorded with "Use current public IP". This is
-    // verification information only; filtering decisions use the route.
+    // ISP identity from "Use current public IP": verification only, filtering uses the route.
     std::optional<IpAddress> isp_ipv4;
     std::optional<IpAddress> isp_ipv6;
     bool enabled = true;
@@ -48,9 +47,7 @@ private:
     std::int64_t next_id_ = 1;
 };
 
-// A rule whose stored ISP address no longer equals the detected one. The
-// application notifies the user and offers an update; it never rewrites the
-// stored address on its own.
+// A rule whose stored ISP address no longer equals the detected one (never rewritten automatically).
 struct IspAddressMismatch {
     std::int64_t rule_id = 0;
     std::string domain;

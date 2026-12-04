@@ -1,17 +1,7 @@
 // IP Safety Belt - cutting open connections that lost their right to exist.
-//
-// WFP at ALE_AUTH_CONNECT only judges NEW connections. When a trusted VPN is
-// disabled (or a rule starts applying), connections that are already open to
-// a configured domain's address must be cut as well:
-//
-//   * IPv4 TCP: reset with SetTcpEntry(MIB_TCP_STATE_DELETE_TCB). The
-//     application sees an immediate "connection reset".
-//   * Any flow (IPv4/IPv6, TCP/UDP): changing the WFP filters makes Windows
-//     re-authorize existing ALE flows against the new filters. Measured on
-//     a Windows runner: an open TCP connection whose permit was withdrawn was
-//     reset (WSAECONNRESET) even with the explicit reset disabled. The
-//     SetTcpEntry reset is kept as an independent second mechanism for IPv4;
-//     IPv6 has no equivalent user-mode API and relies on re-authorization.
+// ALE_AUTH_CONNECT only judges new connections. Changing WFP filters re-authorizes existing
+// flows; IPv4 TCP is additionally reset via SetTcpEntry(DELETE_TCB). IPv6 has no user-mode
+// equivalent and relies on re-authorization.
 #pragma once
 
 #include <cstdint>

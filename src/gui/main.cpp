@@ -3,6 +3,7 @@
 #include <sstream>
 
 #include "gui/common.hpp"
+#include "gui/i18n.hpp"
 #include "platform/windows/win_util.hpp"
 
 #include <shellapi.h>
@@ -84,29 +85,10 @@ UiStatus read_ui_status() {
         u.engine = app::parse_status(ss.str());
     }
     bool fresh = u.engine && u.engine->running && app::now_unix() - u.engine->updated_unix < 15;
-    if (u.service == ServiceState::NotInstalled) {
-        u.level = Level::NotProtected;
-        u.headline = L"Not protected";
-        u.detail = L"The IP Safety Belt service is not installed.";
-    } else if (u.service != ServiceState::Running || !fresh) {
-        u.level = Level::NotProtected;
-        u.headline = L"Not protected";
-        u.detail = u.service == ServiceState::Running ? L"The service is starting or not responding."
-                                                      : L"The IP Safety Belt service is not running.";
-        if (u.engine && !u.engine->last_error.empty()) u.detail += L" Last error: " + win::to_wide(u.engine->last_error);
-    } else if (!u.engine->filtering_enabled) {
-        u.level = Level::Paused;
-        u.headline = L"Paused";
-        u.detail = L"Protection is paused: configured domains are not blocked.";
-    } else if (u.engine->trusted_path) {
-        u.level = Level::ProtectedTrusted;
-        u.headline = L"Protected - trusted VPN active";
-        u.detail = L"Configured domains are allowed only through your trusted VPN or proxy.";
-    } else {
-        u.level = Level::Protected;
-        u.headline = L"Protected - direct connection";
-        u.detail = L"Configured domains are blocked on this connection.";
-    }
+    if (u.service != ServiceState::Running || !fresh) u.level = Level::NotProtected;
+    else if (!u.engine->filtering_enabled) u.level = Level::Paused;
+    else if (u.engine->trusted_path) u.level = Level::ProtectedTrusted;
+    else u.level = Level::Protected;
     return u;
 }
 
@@ -162,11 +144,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     // Double-click: install if needed, otherwise show the window and tray.
     if (!is_installed()) {
-        int answer = MessageBoxW(nullptr,
-                                 L"IP Safety Belt is not installed yet.\n\n"
-                                 L"Install it now? It installs a Windows service that blocks the domains you "
-                                 L"choose unless they go through a VPN you trust, and a tray icon.",
-                                 kProductName, MB_YESNO | MB_ICONQUESTION);
+        int answer = MessageBoxW(nullptr, tr(S::InstallPrompt), kProductName, MB_YESNO | MB_ICONQUESTION);
         if (answer != IDYES) return 0;
         auto rc = run_elevated(L"--install");
         return rc ? static_cast<int>(*rc) : 1;

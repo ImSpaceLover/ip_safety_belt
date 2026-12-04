@@ -1,10 +1,4 @@
 // ipsb-netdiag - IP Safety Belt route-aware domain blocking (command-line tool).
-//
-// Enumerates interfaces, lets the user mark trusted VPN interfaces and
-// trusted local proxies, manages domain rules, checks the public IP over
-// HTTPS, shows what the route-aware policy engine decides for each configured
-// domain, and - with `enforce` - blocks configured domains outside trusted
-// VPN interfaces.
 
 #include <algorithm>
 #include <atomic>
@@ -51,13 +45,9 @@ using namespace ipsb::app;
 
 namespace {
 
-// ---------------------------------------------------------------------------
-// Utilities
-// ---------------------------------------------------------------------------
+// --- Utilities ---
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
+// --- Commands ---
 
 int cmd_interfaces(Context& ctx, bool all) {
     if (!refresh_snapshot(ctx)) return 1;
@@ -508,9 +498,7 @@ int cmd_rule(Context& ctx, const std::vector<std::string>& args) {
     return 0;
 }
 
-// ---------------------------------------------------------------------------
-// watch: continuous monitoring (spec 4.3, 6.4, 7)
-// ---------------------------------------------------------------------------
+// --- watch: continuous monitoring ---
 
 std::atomic<bool> g_stop{false};
 win::NetworkMonitor* g_monitor = nullptr;
@@ -636,9 +624,7 @@ int cmd_watch(Context& ctx, int interval_seconds) {
     return 0;
 }
 
-// ---------------------------------------------------------------------------
-// dns-monitor: passive DNS via ETW (phase 2)
-// ---------------------------------------------------------------------------
+// --- dns-monitor: passive DNS via ETW ---
 
 int cmd_dns_monitor(Context& ctx, int seconds, bool raw) {
     std::mutex m;
@@ -682,9 +668,7 @@ int cmd_dns_monitor(Context& ctx, int seconds, bool raw) {
     return 0;
 }
 
-// ---------------------------------------------------------------------------
-// enforce: WFP enforcement prototype (phase 3)
-// ---------------------------------------------------------------------------
+// --- enforce: WFP enforcement ---
 
 EngineControl* g_engine = nullptr;
 

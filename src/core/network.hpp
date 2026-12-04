@@ -1,7 +1,4 @@
-// IP Safety Belt - network interfaces, trusted-interface store, and route
-// classification. Everything here is platform-neutral; the Windows layer
-// fills InterfaceInfo from GetAdaptersAddresses / GetIpForwardTable2 and
-// answers "which interface does the route to X use" with GetBestRoute2.
+// IP Safety Belt - network interfaces, trusted-interface store, and route classification.
 #pragma once
 
 #include <cstdint>
@@ -69,8 +66,7 @@ struct TrustedInterface {
     std::string alias;         // informational; may change without affecting trust
     std::string description;   // checked: a different adapter behind the same GUID is not trusted
     std::uint32_t if_type = 0; // checked as part of the identity
-    // Optional VPN server addresses. Used to recognise the outer tunnel
-    // transport so it is never filtered, and shown to the user.
+    // Optional VPN server addresses: the outer tunnel transport is never filtered.
     std::vector<IpAddress> tunnel_endpoints;
     bool trusted = true;
     std::int64_t created_unix = 0;

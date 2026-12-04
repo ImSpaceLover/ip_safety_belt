@@ -1,11 +1,5 @@
-// IP Safety Belt - passive DNS observation through the Windows DNS Client
-// ETW provider (Microsoft-Windows-DNS-Client). This is a supported,
-// driver-free source that sees every name resolved through the system
-// resolver by any process, including answers served from the DNS cache.
-// It does NOT see applications that bypass the system resolver (their own
-// DoH/DoT, or raw UDP/53); those remain "unknown attribution".
-//
-// Requires administrator rights (real-time ETW session).
+// IP Safety Belt - passive DNS observation via the Microsoft-Windows-DNS-Client ETW provider.
+// Misses apps that bypass the system resolver (own DoH/DoT, raw UDP/53). Requires admin.
 #pragma once
 
 #include <atomic>

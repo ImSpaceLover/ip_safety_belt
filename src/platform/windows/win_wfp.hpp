@@ -1,16 +1,6 @@
-// IP Safety Belt - Windows Filtering Platform enforcement (phase 3 prototype).
-//
-// Installs user-mode WFP filters at FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6 - no
-// callout driver. For each BlockEntry of the plan, in a private sublayer:
-//
-//   weight 2  BLOCK   remote address == A
-//   weight 10 PERMIT  remote address == A AND local interface == trusted LUID
-//
-// The session is DYNAMIC: every filter disappears when the process exits,
-// crashes, or is killed, which restores normal connectivity (spec 12.12).
-// The phase 4 service will switch to persistent + boot-time filters.
-//
-// Requires administrator rights.
+// IP Safety Belt - WFP enforcement at ALE_AUTH_CONNECT_V4/V6 (user mode, no callout driver).
+// Per entry: weight 2 BLOCK remote == A; weight 10 PERMIT remote == A AND local LUID trusted.
+// DYNAMIC session: all filters vanish if the process exits or is killed. Requires admin.
 #pragma once
 
 #include <cstdint>

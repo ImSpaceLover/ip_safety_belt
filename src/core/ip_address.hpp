@@ -16,9 +16,7 @@ enum class AddressFamily : std::uint8_t { V4, V6 };
 
 const char* to_string(AddressFamily family);
 
-// Value type holding either an IPv4 or an IPv6 address in network byte order.
-// Parsing and formatting are implemented without OS socket APIs so the type
-// behaves identically on every platform and in unit tests.
+// IPv4 or IPv6 address in network byte order. No OS socket APIs, so behaviour is identical everywhere.
 class IpAddress {
 public:
     IpAddress() = default;  // 0.0.0.0

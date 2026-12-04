@@ -1,22 +1,7 @@
-// IP Safety Belt - system proxy awareness ("proxy mode" VPN clients).
-//
-// Clients such as Xray/sing-box front-ends can run without a network adapter:
-// they start a local proxy (e.g. 127.0.0.1:10809) and point the Windows
-// system proxy at it. Apps that honour the system proxy then connect only to
-// that loopback address, and the proxy program makes the onward connection -
-// usually to its VPN server, sometimes directly (its own "direct" routing).
-//
-// Consequences for the policy:
-//   * an app's connection to a local proxy carries no destination address,
-//     so it is never filtered (it is not a connection to a configured domain);
-//   * the proxy program's own onward connections are ordinary flows: to the
-//     VPN server they are not configured domains, and a "direct"-routed
-//     connection to a configured domain IS blocked on the ISP route.
-// So enforcement needs no special case. What a trusted proxy changes is the
-// reporting: status, check and the public IP seen through the proxy.
-//
-// Trust is bound to the program that listens on the proxy port, identified
-// by its full executable path - not to the port, which anything could open.
+// IP Safety Belt - system proxy awareness ("proxy mode" VPN clients such as Xray/sing-box).
+// Enforcement needs no special case: the proxy's onward connections are ordinary flows.
+// A trusted proxy only changes reporting. Trust is bound to the listening program's full
+// executable path - never to the port, which anything could open.
 #pragma once
 
 #include <cstdint>

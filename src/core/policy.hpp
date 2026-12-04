@@ -1,8 +1,5 @@
 // IP Safety Belt - policy engine: the decision sequence from spec section 7.4.
-//
-// decide() is a pure function of its inputs so it can be exercised
-// exhaustively in unit tests and reused unchanged by the enforcement layer
-// (WFP / WinDivert) in later phases.
+// decide() is a pure function of its inputs.
 #pragma once
 
 #include <chrono>

@@ -1,9 +1,5 @@
-// IP Safety Belt - Name Resolution Policy Table rules that route the DNS
-// queries for configured domains (and only those) to the local DNS gate.
-//
-// Rules are tagged with the comment "IpSafetyBelt". They are NOT removed
-// automatically if the process is killed: configured domains then fail to
-// resolve (fail closed) until `ipsb-netdiag cleanup` or the next start.
+// IP Safety Belt - NRPT rules routing configured-domain queries to the local DNS gate.
+// Tagged "IpSafetyBelt"; they survive a killed process (fail closed) until cleanup or next start.
 #pragma once
 
 #include <string>

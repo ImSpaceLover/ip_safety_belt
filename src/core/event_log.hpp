@@ -1,6 +1,5 @@
-// IP Safety Belt - bounded in-memory event log (spec 10.4). Persisted to
-// SQLite in phase 4. Only configured-domain decisions carry a host name;
-// unrelated browsing is never recorded.
+// IP Safety Belt - bounded in-memory event log. Privacy: only configured-domain
+// decisions carry a host name; unrelated browsing is never recorded.
 #pragma once
 
 #include <chrono>
@@ -31,8 +30,7 @@ public:
     std::int64_t add(std::int64_t unix_time, EventCategory category, std::string subject, std::string action,
                      std::string details);
 
-    // Like add(), but drops repeats of the same key within `window` seconds,
-    // so a busy blocked connection does not flood the log.
+    // Like add(), but drops repeats of the same key within `window` seconds.
     std::int64_t add_throttled(const std::string& key, std::int64_t window_seconds, std::int64_t unix_time,
                                EventCategory category, std::string subject, std::string action, std::string details);
 

@@ -76,10 +76,11 @@ if(WIN32)
     src/gui/service.cpp
     src/gui/installer.cpp
     src/gui/ui.cpp
+    src/gui/i18n.cpp
     src/gui/ipsb.rc
   )
   target_include_directories(ipsb PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen src/gui)
-  target_link_libraries(ipsb PRIVATE ipsb_app comctl32 shell32 ole32 uuid gdi32 user32)
+  target_link_libraries(ipsb PRIVATE ipsb_app comctl32 shell32 ole32 uuid gdi32 user32 gdiplus dwmapi uxtheme)
   if(MINGW)
     target_link_options(ipsb PRIVATE -static -municode)
   endif()

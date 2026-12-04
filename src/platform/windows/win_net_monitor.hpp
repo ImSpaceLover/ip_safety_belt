@@ -10,10 +10,8 @@
 
 namespace ipsb::win {
 
-// Subscribes to NotifyRouteChange2, NotifyIpInterfaceChange and
-// NotifyUnicastIpAddressChange. The OS invokes the callbacks on its own
-// threads; they only bump a counter and wake the waiting consumer, which then
-// re-reads the full state (spec 6.4: re-evaluate on every change).
+// Route/interface/address change notifications. Callbacks run on OS threads and only
+// bump a counter; the consumer re-reads the full state.
 class NetworkMonitor {
 public:
     NetworkMonitor() = default;

@@ -1,9 +1,5 @@
-// IP Safety Belt - application layer shared by the command-line tool
-// (ipsb-netdiag) and the Windows service / tray app (ipsb).
-//
-// Holds the working context (state file, network snapshot, DNS cache, proxy
-// state) and the enforcement engine that ties the platform pieces together:
-// WFP filters, passive DNS, the synchronous DNS gate and connection cutting.
+// Application layer shared by ipsb-netdiag and ipsb: working context and the
+// enforcement engine (WFP filters, passive DNS, DNS gate, connection cutting).
 #pragma once
 
 #include <atomic>
@@ -68,9 +64,7 @@ std::string describe_entry(const Context& ctx, const BlockEntry& e);
 std::vector<IpAddress> pick_upstreams(const Context& ctx);
 std::int64_t file_stamp(const std::string& path);
 
-// ---------------------------------------------------------------------------
-// Enforcement engine
-// ---------------------------------------------------------------------------
+// --- Enforcement engine ---
 
 struct EnforceOptions {
     int seconds = 0;       // 0 = until stopped
@@ -78,8 +72,7 @@ struct EnforceOptions {
     bool cut = true;       // reset open connections that lose their permit
 };
 
-// Lets another thread (console handler, service control handler) stop the
-// engine promptly.
+// Lets another thread (console or service control handler) stop the engine.
 class EngineControl {
 public:
     void request_stop();
@@ -93,9 +86,13 @@ private:
 
 struct EngineStatus {
     bool running = false;
-    std::string connection;       // describe(ConnectionStatus)
+    std::string connection;       // describe(ConnectionStatus), English
+    int connection_code = -1;     // ConnectionStatus as int, -1 = unknown
     bool trusted_path = false;    // a trusted VPN or trusted proxy is active
-    std::string proxy;            // ProxyAssessment::summary
+    std::string proxy;            // ProxyAssessment::summary, English
+    int proxy_state = 0;          // ProxyState as int
+    std::string proxy_server;
+    std::string proxy_program;
     std::size_t blocked_addresses = 0;
     std::size_t filters = 0;
     std::size_t enabled_rules = 0;

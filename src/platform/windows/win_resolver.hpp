@@ -1,10 +1,4 @@
 // IP Safety Belt - system resolver (DnsQuery) used to seed domain attribution.
-//
-// Seeding gives the policy engine the addresses the *system* resolver returns
-// for configured domains, including CNAME chains and remaining TTLs. It does
-// not see applications that use their own encrypted resolver (DoH/DoT);
-// those remain "unknown attribution" until passive DNS/SNI observation is
-// added in phase 2.
 #pragma once
 
 #include <string>

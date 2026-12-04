@@ -1,6 +1,3 @@
-// The IP Safety Belt Windows service: runs the enforcement engine as
-// LocalSystem from boot, publishes its status for the tray app and keeps an
-// event log in %ProgramData%\IpSafetyBelt.
 #include <mutex>
 
 #include "gui/common.hpp"

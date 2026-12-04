@@ -8,10 +8,7 @@
 
 namespace ipsb::win {
 
-// The current user's system proxy (Settings > Network > Proxy). Read with
-// WinHttpGetIEProxyConfigForCurrentUser, with the Internet Settings registry
-// values as a fallback. An elevated process of the same user sees the same
-// settings.
+// The current user's system proxy (WinHTTP IE config, registry fallback).
 SystemProxyConfig read_system_proxy(std::string* error = nullptr);
 
 // The process listening on host:port (TCP), where host is a loopback literal

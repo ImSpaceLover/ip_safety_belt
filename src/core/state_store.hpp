@@ -1,6 +1,4 @@
-// IP Safety Belt - plain-text persistence of rules, trusted interfaces, and
-// settings for the phase 1 prototype. Phase 4 replaces this with SQLite owned
-// by the service; the format is line-based so it is easy to inspect.
+// IP Safety Belt - line-based plain-text persistence of rules, trusted interfaces, and settings.
 #pragma once
 
 #include <string>

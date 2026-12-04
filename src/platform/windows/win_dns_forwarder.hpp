@@ -1,16 +1,8 @@
 // IP Safety Belt - synchronous DNS gate for configured domains.
 //
-// A tiny DNS forwarder on 127.0.0.1:53. NRPT rules (win_nrpt.hpp) send the
-// queries for configured domains - and only those - to it. For each query it:
-//
-//   1. forwards the original packet to the real upstream DNS server,
-//   2. hands the upstream response to `before_reply`, which installs the WFP
-//      filters for the returned addresses and returns once they are committed,
-//   3. only then sends the response back to the Windows DNS client.
-//
-// So no application can learn a configured domain's address before the block
-// for that address exists: there is no race window ("zero passthrough" for
-// names resolved through the system resolver).
+// DNS forwarder on 127.0.0.1:53 that NRPT routes configured-domain queries to. The upstream
+// response is released only after `before_reply` has committed the WFP filters for its
+// addresses, so no app learns an address before its block exists.
 #pragma once
 
 #include <atomic>

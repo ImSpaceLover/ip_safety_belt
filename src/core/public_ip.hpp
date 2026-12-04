@@ -1,7 +1,4 @@
-// IP Safety Belt - public IP detection bookkeeping (spec section 4).
-//
-// The HTTPS fetch itself is platform code (WinHTTP on Windows). This module
-// owns the endpoint list, response validation, history, and change detection.
+// IP Safety Belt - public IP detection bookkeeping: endpoints, validation, history, change detection.
 #pragma once
 
 #include <cstdint>

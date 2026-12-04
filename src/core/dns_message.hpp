@@ -1,8 +1,5 @@
-// IP Safety Belt - minimal, bounds-checked DNS wire-format parser.
-//
-// Only what domain attribution needs is decoded: the question section and
-// A / AAAA / CNAME answer records. Every read is bounds-checked and name
-// compression loops are rejected, so the parser is safe on hostile input.
+// IP Safety Belt - minimal, bounds-checked DNS wire-format parser (question + A/AAAA/CNAME).
+// Safe on hostile input: every read is bounds-checked and compression loops are rejected.
 #pragma once
 
 #include <cstddef>
@@ -45,8 +42,7 @@ struct DnsMessage {
 
 std::optional<DnsMessage> parse_dns_message(const std::uint8_t* data, std::size_t size, std::string* error = nullptr);
 
-// Builds a DNS response packet. Used by tests and the diagnostics tool to feed
-// resolver results through the same code path as observed traffic.
+// Builds a DNS response packet, so resolver results take the same path as observed traffic.
 struct DnsAnswerSpec {
     std::string owner;
     std::uint16_t type = 0;
