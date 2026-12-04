@@ -145,6 +145,29 @@ ALE filters judge new connections. Existing connections are cut in two ways:
 The stabilizer only delays *new* permits, so a VPN that stays up through
 unrelated network churn keeps its connections.
 
+## Proxy mode (0.1.1)
+
+A VPN client in proxy mode runs a local proxy, such as Xray on
+`127.0.0.1:10809`, and sets the Windows system proxy to it. There is no
+interface to trust.
+
+- **Detection:** `core/proxy` parses the WinINet proxy syntax and the
+  exception list. `win_proxy` reads the current user's settings, with
+  `WinHttpGetIEProxyConfigForCurrentUser` first and the registry as a
+  fallback. It then finds the program listening on the proxy port with
+  `GetExtendedTcpTable` and `QueryFullProcessImageNameW`.
+- **Trust:** bound to the listening program's full path. A port alone is not
+  trusted, because any program could open it.
+- **Enforcement needs no special case:**
+  - An app's connection to the loopback proxy carries no destination, so it
+    never matches a block filter.
+  - The proxy program's onward connections are ordinary flows. Connections to
+    its VPN server are not configured domains. A direct-routed connection to a
+    configured domain is blocked on the ISP route.
+- **What trust changes:** reporting only. `status`, `check` and `enforce` show
+  the proxy state, and `public-ip` measures the exit address through the
+  proxy, kept separate from the direct (ISP) identity.
+
 ## Persistence
 
 `core/state_store` writes a line-based text file for the prototype. Phase 4

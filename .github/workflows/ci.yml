@@ -192,7 +192,7 @@ jobs:
           $py = (Get-Command python).Source
           $proxy = Start-Process -FilePath $py -ArgumentList @('.github/scripts/connect_proxy.py', '18080') `
                      -RedirectStandardOutput "$env:RUNNER_TEMP/proxy.log" -PassThru -NoNewWindow
-          Start-Sleep -Seconds 2
+          for ($i = 0; $i -lt 60 -and -not (Select-String "$env:RUNNER_TEMP/proxy.log" -Pattern 'listening' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
           function Out([string[]]$a) {
             $o = (& $exe --state $state @a 2>&1 | Out-String)
             Write-Host "> isb-netdiag $a`n$o"

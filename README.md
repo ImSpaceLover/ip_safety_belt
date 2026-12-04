@@ -7,7 +7,7 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 0.1.0, command-line tool.** `isb-netdiag enforce` blocks
+> **Status: 0.1.1, command-line tool.** `isb-netdiag enforce` blocks
 > configured domains outside trusted VPN interfaces using Windows Filtering
 > Platform (WFP) filters. A DNS gate makes sure no new address gets through
 > before it is blocked, and open connections are cut when the trusted VPN goes
@@ -15,7 +15,7 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 > other command is a dry run. A Windows service, SQLite storage, UI and tray
 > icon are planned (Phases 4–5).
 
-## What is in 0.1.0
+## What is in 0.1.1
 
 | Area | Status |
 | --- | --- |
@@ -34,6 +34,7 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 | WFP enforcement at connect time, permitted only via trusted interfaces, dynamic session (`enforce`) | ✅ block, allow and recovery verified in CI |
 | Zero-passthrough DNS gate: NRPT sends configured domains to a local resolver that blocks before answering | ✅ CI: 0 of 8 never-seen addresses got through, versus 6–7 of 8 without the gate. |
 | Cutting open connections when the trusted VPN is disabled or trust is removed | ✅ CI: an open connection was reset about 1 s after trust was removed. |
+| VPN clients in proxy mode (local proxy behind the Windows system proxy): detection, `trust-proxy`, status and public IP through the proxy | ✅ 0.1.1. CI: a local proxy was detected and trusted. Its direct connection to a configured domain was blocked, while other sites through it kept working. |
 | TLS ClientHello parser (SNI, ALPN, ECH detection) | ✅ unit-tested. Live capture is not wired up yet. |
 | Windows service, persistent filters, SQLite, UI, tray | ⏳ Phases 4–5 |
 
@@ -47,6 +48,8 @@ isb-netdiag interfaces                 # adapters with GUID, type, state, trust,
 isb-netdiag status                     # Direct / Trusted VPN active / Untrusted VPN / Route unknown ...
 isb-netdiag public-ip                  # public IPv4 + IPv6 over HTTPS, and which path the check used
 isb-netdiag trust {GUID}               # mark your VPN adapter as trusted (GUID from `interfaces`)
+isb-netdiag proxy                      # VPN client in proxy mode? shows the system proxy and its program
+isb-netdiag trust-proxy                # trust the program serving the system proxy
 isb-netdiag rule add example.com --use-current-ip
 isb-netdiag check example.com          # dry run: what would happen to each resolved address
 isb-netdiag route example.com          # which interface the OS would route it over
@@ -70,13 +73,27 @@ A typical experiment for the Phase 1 checks in spec §8.3:
 5. Try split tunnelling, a second untrusted VPN, IPv6-only and Wi-Fi to
    Ethernet switches, and note the results.
 
+## VPN clients in proxy mode
+
+Some VPN clients, such as Xray or sing-box based apps, offer a *proxy mode*.
+In that mode they don't create a network adapter. They run a local proxy and
+point the Windows system proxy at it. Run `isb-netdiag proxy` to see it, then
+`isb-netdiag trust-proxy` to trust the program behind it.
+
+- **Apps that use the system proxy:** most browsers do. Their connections go
+  to the local proxy and are never blocked.
+- **Configured domains the proxy sends direct:** blocked, because that is
+  your ISP route.
+- **Apps that ignore the system proxy:** they go direct, so configured
+  domains are blocked for them.
+
 ## Releases
 
 `.github/workflows/release.yml` builds with MSVC, runs the tests, and
 publishes a release with the zip and a SHA-256 checksum. You can start it in
 two ways:
 
-* Push a tag such as `v0.1.0`. The version in `CMakeLists.txt` must match the
+* Push a tag such as `v0.1.1`. The version in `CMakeLists.txt` must match the
   tag.
 * Run it manually from **Actions → release → Run workflow**. Give it a tag and,
   optionally, the commit to build. If a release with that tag already exists,
