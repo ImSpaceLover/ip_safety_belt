@@ -1,4 +1,4 @@
-// isb-netdiag - IP Safety Belt phase 1 network discovery prototype.
+// isb-netdiag - IP Safety Belt route-aware domain blocking (command-line tool).
 //
 // Enumerates interfaces, lets the user mark trusted VPN interfaces, manages
 // domain rules, checks the public IP over HTTPS, and shows - as a dry run -
@@ -968,7 +968,7 @@ int cmd_filtering(Context& ctx, const std::vector<std::string>& args) {
 }
 
 void print_usage() {
-    std::cout << "isb-netdiag " ISB_VERSION " - IP Safety Belt phase 1 network discovery prototype\n\n"
+    std::cout << "isb-netdiag " ISB_VERSION " - IP Safety Belt route-aware domain blocking\n\n"
                  "usage: isb-netdiag [--state <file>] <command> [args]\n\n"
                  "  interfaces [--all]            List adapters: GUID, type, state, trust, default routes\n"
                  "  status                        Connection classification (direct / trusted VPN / ...)\n"
