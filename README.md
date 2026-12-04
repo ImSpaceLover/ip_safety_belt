@@ -7,41 +7,78 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 0.1.1, command-line tool.** `ipsb-netdiag enforce` blocks
-> configured domains outside trusted VPN interfaces using Windows Filtering
-> Platform (WFP) filters. A DNS gate makes sure no new address gets through
-> before it is blocked, and open connections are cut when the trusted VPN goes
-> away. The filters are dynamic: they disappear when the process exits. Every
-> other command is a dry run. A Windows service, SQLite storage, UI and tray
-> icon are planned (Phases 4–5).
+> **Status: 1.0.0.** IP Safety Belt runs as a Windows service from boot and
+> has a tray icon and a settings window. It also includes the `ipsb-netdiag`
+> command-line tool.
 
-## What is in 0.1.1
+## Install
+
+1. Download `ipsb-1.0.0-setup.exe` from the release. The zip contains the
+   same `ipsb.exe` plus the `ipsb-netdiag.exe` command-line tool.
+2. Double-click it and approve the administrator prompt.
+
+The installer does the following:
+
+- Copies the program to `C:\Program Files\IP Safety Belt`.
+- Starts the **IP Safety Belt** service. It starts automatically with
+  Windows and restarts itself if it fails.
+- Adds the tray icon at sign-in and a Start menu entry.
+- Adds an entry under **Settings → Apps → Installed apps** for uninstalling.
+
+To uninstall, use Installed apps, or run `ipsb.exe --uninstall`. Your
+settings are kept unless you add `--purge`.
+
+## Using it
+
+Open **IP Safety Belt** from the Start menu or the tray icon.
+
+| Tab | What it does |
+| --- | --- |
+| **Status** | Whether you are protected, the current connection, the system proxy, and how many addresses are blocked. Pause or resume protection here. |
+| **Domains** | The domains to block unless they go through a trusted VPN. "Include subdomains" also covers `www.`, `api.` and so on. |
+| **Network** | Your adapters. Select your VPN adapter and click **Trust as VPN**. If your VPN client uses proxy mode, click **Trust proxy program** instead. Strict mode is also here. |
+| **Activity** | What the service did: addresses blocked, connections cut, network changes. |
+
+Changing settings needs administrator rights. Click **Edit settings…**,
+approve the prompt, and the window reopens with editing enabled. The
+service applies changes within about two seconds.
+
+The tray icon is the red shield with the blue stripe. A badge shows the
+status:
+
+| Tray icon | Meaning |
+| --- | --- |
+| Shield with a green badge | Protected. A trusted VPN or proxy is active, so configured domains are allowed through it. |
+| Shield, no badge | Protected. Configured domains are blocked on this connection. |
+| Shield with an amber badge | Paused. Nothing is blocked. |
+| Grey shield | Not protected. The service is stopped or not installed. |
+
+## What is in 1.0.0
 
 | Area | Status |
 | --- | --- |
-| Policy engine: the decision sequence from spec §7.4, including uncertainty handling, strict mode and the emergency off switch | ✅ done, unit-tested |
-| Domain rules: input normalization, exact or include-subdomains matching, coverage descriptions | ✅ done, unit-tested |
-| DNS attribution: bounds-checked wire parser, CNAME chains, TTL plus a stale grace period, detection of shared IPs (ambiguous attribution) | ✅ done, unit-tested |
-| TLS SNI attribution, with ECH-aware fallback | ✅ in the engine. Capturing SNI from live traffic comes in Phase 2/3. |
-| Trusted interfaces: identity by GUID, plus checks on adapter description and type and on operational state | ✅ done, unit-tested |
-| Route classification for each destination (trusted VPN, direct, untrusted VPN, unknown) and connection status | ✅ done, unit-tested |
-| Settle window so a VPN that is connecting or disconnecting never briefly allows traffic | ✅ done, unit-tested |
-| Outer VPN transport is never filtered | ✅ in the engine. Endpoints are added manually or picked from suggested host routes. |
-| Public IP tracking: IPv4 and IPv6 handled separately, history, change detection, and ISP-address mismatches reported without rewriting the rule | ✅ done, unit-tested |
-| Windows: adapter enumeration, per-destination route lookup (`GetBestRoute2`), route/interface/address change notifications, HTTPS public IP check (WinHTTP), system resolver seeding (`DnsQuery`) | ✅ Phase 1 |
-| Plain-text state file (rules, trusted interfaces, settings) | ✅ temporary. SQLite replaces it in Phase 4. |
-| Passive DNS through the `Microsoft-Windows-DNS-Client` event trace (`dns-monitor`) | ✅ verified on Windows in CI |
-| WFP enforcement at connect time, permitted only via trusted interfaces, dynamic session (`enforce`) | ✅ block, allow and recovery verified in CI |
-| Zero-passthrough DNS gate: NRPT sends configured domains to a local resolver that blocks before answering | ✅ CI: 0 of 8 never-seen addresses got through, versus 6–7 of 8 without the gate. |
-| Cutting open connections when the trusted VPN is disabled or trust is removed | ✅ CI: an open connection was reset about 1 s after trust was removed. |
-| VPN clients in proxy mode (local proxy behind the Windows system proxy): detection, `trust-proxy`, status and public IP through the proxy | ✅ 0.1.1. CI: a local proxy was detected and trusted. Its direct connection to a configured domain was blocked, while other sites through it kept working. |
-| TLS ClientHello parser (SNI, ALPN, ECH detection) | ✅ unit-tested. Live capture is not wired up yet. |
-| Windows service, persistent filters, SQLite, UI, tray | ⏳ Phases 4–5 |
+| Windows service: enforces from boot as LocalSystem, restarts automatically after a crash, reloads settings live | ✅ 1.0.0. CI: installed, blocked, paused and resumed, killed and restarted, uninstalled. |
+| Tray icon with status notifications, plus a settings window (Status, Domains, Network, Activity) | ✅ 1.0.0 |
+| Installer and uninstaller (Program Files, service, sign-in tray icon, Start menu, Installed apps) | ✅ 1.0.0 |
+| Settings protected by permissions: only administrators can change them, everyone can read status | ✅ 1.0.0 |
+| Policy engine: the decision sequence from spec §7.4, including uncertainty handling, strict mode and the emergency off switch | ✅ unit-tested |
+| Domain rules: input normalization, exact or include-subdomains matching | ✅ unit-tested |
+| DNS attribution: CNAME chains, TTL plus a stale grace period, detection of shared IPs | ✅ unit-tested |
+| Trusted interfaces: identity by GUID, plus checks on adapter description, type and operational state | ✅ unit-tested |
+| Route classification for each destination, with a settle window so a reconnecting VPN never briefly allows traffic | ✅ unit-tested |
+| WFP enforcement at connect time, permitted only through trusted interfaces | ✅ verified in CI |
+| Zero-passthrough DNS gate: configured domains resolve through a local resolver that blocks before answering | ✅ CI: 0 of 8 never-seen addresses got through, versus 6–8 of 8 without the gate |
+| Open connections cut when the trusted VPN goes away | ✅ CI: an open connection was reset about 1 s after trust was removed |
+| VPN clients in proxy mode (a local proxy behind the Windows system proxy) | ✅ verified in CI |
+| Passive DNS through the `Microsoft-Windows-DNS-Client` event trace | ✅ verified in CI |
+| Public IP tracking, direct and through the proxy, with ISP-address mismatch reports | ✅ |
+| Live TLS SNI capture | ⏳ The parser is done and unit-tested, but it isn't connected to live traffic yet. |
 
-## `ipsb-netdiag` (Phase 1 prototype CLI)
+## `ipsb-netdiag` (command-line tool)
 
-Download `ipsb-netdiag.exe` from the release. It is a self-contained 64-bit
-Windows 10/11 binary. Run it from a terminal:
+`ipsb-netdiag.exe` is in the zip and is installed next to `ipsb.exe`. It reads
+and writes the same settings as the window, and the service picks up its
+changes too. Settings commands need an administrator terminal.
 
 ```
 ipsb-netdiag interfaces                 # adapters with GUID, type, state, trust, default routes
@@ -56,7 +93,7 @@ ipsb-netdiag route example.com          # which interface the OS would route it 
 ipsb-netdiag watch                      # live: interface/route changes, decisions, public IP every 60 s
 ipsb-netdiag filtering off              # global off switch
 ipsb-netdiag dns-monitor                # (admin) watch every system DNS resolution live
-ipsb-netdiag enforce                    # (admin) BLOCK configured domains outside trusted VPNs until Ctrl+C
+ipsb-netdiag enforce                    # (admin) enforce in this window, for testing without the service
 ```
 
 State is stored in `%ProgramData%\IpSafetyBelt\state.txt`. You can choose a
@@ -93,7 +130,7 @@ point the Windows system proxy at it. Run `ipsb-netdiag proxy` to see it, then
 publishes a release with the zip and a SHA-256 checksum. You can start it in
 two ways:
 
-* Push a tag such as `v0.1.1`. The version in `CMakeLists.txt` must match the
+* Push a tag such as `v1.0.0`. The version in `CMakeLists.txt` must match the
   tag.
 * Run it manually from **Actions → release → Run workflow**. Give it a tag and,
   optionally, the commit to build. If a release with that tag already exists,
@@ -135,13 +172,18 @@ Windows it also smoke-tests `ipsb-netdiag` against a real network stack.
 ```
 src/core/                portable policy engine and models (no OS calls)
 src/platform/windows/    iphlpapi / WinHTTP / DnsQuery integration
-src/tools/netdiag.cpp    phase 1 CLI
+src/app/                 enforcement engine shared by the service and the CLI
+src/gui/                 ipsb.exe: service, tray, window, installer
+src/tools/netdiag.cpp    ipsb-netdiag command-line tool
 tests/                   unit tests (dependency-free harness)
 docs/                    specification and architecture notes
 ```
 
 ## Known limitations (by design, see spec §7.3 and §17)
 
+* The service starts with Windows, so there are a few seconds at boot before
+  it blocks anything. Stopping the service (administrators only) also stops
+  blocking.
 * Without a visible host name, domain attribution is impossible. That covers
   direct-IP connections, apps with their own DoH or DoT resolver, answers
   cached before monitoring started, and ECH. These flows are logged and left

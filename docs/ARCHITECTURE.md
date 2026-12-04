@@ -168,9 +168,41 @@ interface to trust.
   the proxy state, and `public-ip` measures the exit address through the
   proxy, kept separate from the direct (ISP) identity.
 
+## Service and UI (1.0)
+
+```
+ ipsb.exe --service (LocalSystem)          ipsb.exe --tray / --window (user)
+ +---------------------------------+       +-------------------------------+
+ | app::run_enforcement()          |       | tray icon + notifications     |
+ |  WFP, DNS gate, ETW, cutting    |       | window: Status/Domains/       |
+ |  reloads state.txt by mtime     |       |         Network/Activity      |
+ +---------------------------------+       +-------------------------------+
+        | writes                    reads |        | writes (elevated only)
+        v                                 v        v
+   %ProgramData%\IpSafetyBelt\  status.txt  events.log  state.txt
+   ACL: SYSTEM + Administrators full control, Users read
+```
+
+- **One engine:** `src/app` holds the engine shared by the service and
+  `ipsb-netdiag enforce`. Both run the same code.
+- **Settings are protected by the folder's permissions,** so no service
+  endpoint is needed. A non-elevated window is read-only. Editing reopens it
+  elevated through UAC. The service notices the file change and reloads it.
+- **Status:** the service publishes `status.txt` after every cycle. The UI
+  treats a status older than 15 s, or a stopped service, as "not protected".
+- **Failures:** recovery actions restart the service 2 s, 5 s and then every
+  30 s after a crash or a failed start, including non-crash failures. WFP
+  filters are dynamic, bound to the service process, and never outlive it.
+  NRPT rules are removed when the service stops. If the process is killed
+  they remain until it restarts and replaces them.
+- **Proxy mode under SYSTEM:** the proxy settings are read from the console
+  user's registry hive. The service finds that user with
+  `WTSQueryUserToken`.
+
 ## Persistence
 
-`core/state_store` writes a line-based text file for the prototype. Phase 4
-moves the same model (DomainRules, TrustedInterfaces, PublicIPHistory and
-EventLog, as in §11) into SQLite. The database will be owned by the service,
-with ACLs limited to SYSTEM and Administrators.
+`core/state_store` writes a line-based text file. It is replaced atomically
+and protected by the data folder's permissions: only SYSTEM and
+Administrators can write it. It is still a text file rather than SQLite,
+because a few dozen rules don't need a database, and the file is easy to
+inspect and back up.

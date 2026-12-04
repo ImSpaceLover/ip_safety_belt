@@ -248,7 +248,25 @@ jobs:
           $data = "$env:ProgramData\IpSafetyBelt"
           $shots = "$env:RUNNER_TEMP\screens"; New-Item -ItemType Directory -Force $shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace W -Name U -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t);
+            public struct RECT { public int Left, Top, Right, Bottom; }
+          '@
+          # Also prints the window region as base64 so it can be read from the job log.
           function Shot([string]$name) {
+            $h = [W.U]::FindWindow('IpsbMainWindow', $null)
+            $r = New-Object W.U+RECT
+            if ($h -ne [IntPtr]::Zero -and [W.U]::GetWindowRect($h, [ref]$r)) {
+              $bmp = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+              $g = [Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
+              $bmp.Save("$shots\$name-window.png"); $g.Dispose(); $bmp.Dispose()
+              $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$shots\$name-window.png"))
+              Write-Host "SHOT-BEGIN $name"
+              for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("SHOT " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+              Write-Host "SHOT-END $name"
+            }
             $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
             $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
             $g = [Drawing.Graphics]::FromImage($bmp)
