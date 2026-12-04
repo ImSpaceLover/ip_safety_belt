@@ -1,4 +1,4 @@
-# Architecture notes (0.0.1)
+# Architecture notes
 
 This document records the design decisions taken so far and maps them to
 the [specification](specification.md).
@@ -108,7 +108,7 @@ reported but never written back automatically (§4.4).
   against WireGuard, OpenVPN (TAP/DCO), IKEv2 and a split-tunnel corporate
   VPN.
 
-## Zero passthrough (0.0.2)
+## Zero passthrough
 
 ### The race and how it is closed
 
