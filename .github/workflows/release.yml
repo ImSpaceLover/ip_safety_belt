@@ -83,19 +83,26 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = "ipsb-netdiag-$env:VERSION-win-x64"
+          $name = "ipsb-$env:VERSION-win-x64"
           $stage = Join-Path $env:RUNNER_TEMP $name
           New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item src/build/Release/ipsb-netdiag.exe, src/build/Release/ipsb_tests.exe, src/README.md $stage
+          Copy-Item src/build/Release/ipsb.exe, src/build/Release/ipsb-netdiag.exe, src/README.md $stage
           Copy-Item src/docs/ARCHITECTURE.md $stage
           & "$stage/ipsb-netdiag.exe" version
           if ($LASTEXITCODE -ne 0) { throw "packaged binary does not run" }
           $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
           Compress-Archive -Path $stage -DestinationPath $zip -Force
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Out-File -Encoding ascii (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt')
+          # The bare ipsb.exe is the one-file installer (double-click to install).
+          $exe = Join-Path $env:RUNNER_TEMP "ipsb-$env:VERSION-setup.exe"
+          Copy-Item src/build/Release/ipsb.exe $exe
+          $sums = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
+          foreach ($f in $zip, $exe) {
+            $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            "$hash  $(Split-Path $f -Leaf)" | Out-File -Append -Encoding ascii $sums
+            Write-Host "$(Split-Path $f -Leaf) sha256 $hash"
+          }
           "ZIP=$zip" | Out-File -Append $env:GITHUB_ENV
-          Write-Host "$name.zip sha256 $hash"
+          "SETUP=$exe" | Out-File -Append $env:GITHUB_ENV
 
       - name: Publish release
         shell: pwsh
@@ -110,9 +117,9 @@ jobs:
           gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             Write-Host "Release $env:TAG exists; replacing its assets."
-            gh release upload $env:TAG $env:ZIP $sums --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload $env:TAG $env:ZIP $env:SETUP $sums --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            $ghArgs = @('release', 'create', $env:TAG, $env:ZIP, $sums,
+            $ghArgs = @('release', 'create', $env:TAG, $env:ZIP, $env:SETUP, $sums,
                       '--repo', $env:GITHUB_REPOSITORY, '--target', $env:SHA,
                       '--title', "IP Safety Belt $env:VERSION", '--notes-file', $notes)
             if ($env:PRERELEASE -eq 'true') { $ghArgs += '--prerelease' }

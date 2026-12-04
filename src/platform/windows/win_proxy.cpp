@@ -8,7 +8,9 @@
 
 #include "platform/windows/win_util.hpp"
 
+#include <sddl.h>
 #include <winhttp.h>
+#include <wtsapi32.h>
 
 namespace ipsb::win {
 
@@ -39,6 +41,38 @@ std::optional<DWORD> reg_dword(HKEY root, const wchar_t* key, const wchar_t* nam
 }
 
 constexpr wchar_t kInternetSettings[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+
+bool running_as_system() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    unsigned char buf[256];
+    DWORD len = 0;
+    bool system = false;
+    if (GetTokenInformation(token, TokenUser, buf, sizeof buf, &len))
+        system = IsWellKnownSid(reinterpret_cast<TOKEN_USER*>(buf)->User.Sid, WinLocalSystemSid) != FALSE;
+    CloseHandle(token);
+    return system;
+}
+
+// SID of the user signed in at the console, for a service running as SYSTEM.
+std::optional<std::wstring> console_user_sid() {
+    DWORD session = WTSGetActiveConsoleSessionId();
+    if (session == 0xFFFFFFFF) return std::nullopt;
+    HANDLE token = nullptr;
+    if (!WTSQueryUserToken(session, &token)) return std::nullopt;
+    unsigned char buf[256];
+    DWORD len = 0;
+    std::optional<std::wstring> out;
+    if (GetTokenInformation(token, TokenUser, buf, sizeof buf, &len)) {
+        LPWSTR text = nullptr;
+        if (ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buf)->User.Sid, &text)) {
+            out = text;
+            LocalFree(text);
+        }
+    }
+    CloseHandle(token);
+    return out;
+}
 
 std::string program_path(DWORD pid) {
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -93,8 +127,19 @@ std::optional<DWORD> scan(ULONG family, std::uint16_t port, const std::optional<
 
 SystemProxyConfig read_system_proxy(std::string* error) {
     SystemProxyConfig cfg;
+    HKEY root = HKEY_CURRENT_USER;
+    std::wstring key = kInternetSettings;
+    bool service = running_as_system();
+    if (service) {
+        // SYSTEM's own proxy settings are not the user's: read the hive of
+        // the user signed in at the console instead.
+        auto sid = console_user_sid();
+        if (!sid) return cfg;  // nobody signed in: no user proxy
+        root = HKEY_USERS;
+        key = *sid + L"\\" + kInternetSettings;
+    }
     WINHTTP_CURRENT_USER_IE_PROXY_CONFIG ie{};
-    if (WinHttpGetIEProxyConfigForCurrentUser(&ie)) {
+    if (!service && WinHttpGetIEProxyConfigForCurrentUser(&ie)) {
         std::string proxy = take(ie.lpszProxy);
         std::string bypass = take(ie.lpszProxyBypass);
         cfg.pac_url = take(ie.lpszAutoConfigUrl);
@@ -102,21 +147,21 @@ SystemProxyConfig read_system_proxy(std::string* error) {
         cfg.servers = parse_proxy_servers(proxy);
         cfg.enabled = !cfg.servers.empty();
         cfg.bypass = parse_bypass_list(bypass);
-    } else if (error) {
+    } else if (!service && error) {
         *error = "WinHttpGetIEProxyConfigForCurrentUser: " + error_message(GetLastError());
     }
     if (!cfg.enabled) {
         // Fallback: the values proxy clients write directly.
-        auto enabled = reg_dword(HKEY_CURRENT_USER, kInternetSettings, L"ProxyEnable");
-        auto server = reg_string(HKEY_CURRENT_USER, kInternetSettings, L"ProxyServer");
+        auto enabled = reg_dword(root, key.c_str(), L"ProxyEnable");
+        auto server = reg_string(root, key.c_str(), L"ProxyServer");
         if (enabled && *enabled && server) {
             cfg.servers = parse_proxy_servers(to_utf8(*server));
             cfg.enabled = !cfg.servers.empty();
-            if (auto o = reg_string(HKEY_CURRENT_USER, kInternetSettings, L"ProxyOverride"))
+            if (auto o = reg_string(root, key.c_str(), L"ProxyOverride"))
                 cfg.bypass = parse_bypass_list(to_utf8(*o));
         }
         if (cfg.pac_url.empty())
-            if (auto pac = reg_string(HKEY_CURRENT_USER, kInternetSettings, L"AutoConfigURL")) cfg.pac_url = to_utf8(*pac);
+            if (auto pac = reg_string(root, key.c_str(), L"AutoConfigURL")) cfg.pac_url = to_utf8(*pac);
     }
     return cfg;
 }

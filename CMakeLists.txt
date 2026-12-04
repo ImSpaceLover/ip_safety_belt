@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ip_safety_belt VERSION 0.1.1 LANGUAGES CXX)
+project(ip_safety_belt VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,16 +54,39 @@ if(WIN32)
     src/platform/windows/win_nrpt.cpp
     src/platform/windows/win_proxy.cpp
   )
-  target_link_libraries(ipsb_platform_win PUBLIC ipsb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32)
+  target_link_libraries(ipsb_platform_win PUBLIC ipsb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32 wtsapi32)
   target_compile_definitions(ipsb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
                                                      WIN32_LEAN_AND_MEAN NOMINMAX)
 
+  add_library(ipsb_app STATIC src/app/app.cpp)
+  target_link_libraries(ipsb_app PUBLIC ipsb_platform_win)
+
   add_executable(ipsb-netdiag src/tools/netdiag.cpp)
-  target_link_libraries(ipsb-netdiag PRIVATE ipsb_platform_win)
+  target_link_libraries(ipsb-netdiag PRIVATE ipsb_app)
   if(MINGW)
     target_link_options(ipsb-netdiag PRIVATE -static -municode)
   endif()
   install(TARGETS ipsb-netdiag RUNTIME DESTINATION bin)
+
+  # ipsb.exe: Windows service + tray icon + settings window + installer.
+  enable_language(RC)
+  configure_file(src/gui/ipsb_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/gen/ipsb_version.h @ONLY)
+  add_executable(ipsb WIN32
+    src/gui/main.cpp
+    src/gui/service.cpp
+    src/gui/installer.cpp
+    src/gui/ui.cpp
+    src/gui/ipsb.rc
+  )
+  target_include_directories(ipsb PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen src/gui)
+  target_link_libraries(ipsb PRIVATE ipsb_app comctl32 shell32 ole32 uuid gdi32 user32)
+  if(MINGW)
+    target_link_options(ipsb PRIVATE -static -municode)
+  endif()
+  if(MSVC)
+    target_link_options(ipsb PRIVATE /MANIFEST:NO)  # the .rc embeds ipsb.manifest
+  endif()
+  install(TARGETS ipsb RUNTIME DESTINATION bin)
 endif()
 
 if(IPSB_BUILD_TESTS)

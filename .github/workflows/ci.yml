@@ -239,7 +239,97 @@ jobs:
             Get-Content "$env:RUNNER_TEMP/proxy.log" -EA 0
           }
 
+      - name: Service, installer, tray and window (ipsb.exe)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Resolve-Path "build/Release/ipsb.exe").Path
+          $dir = "$env:ProgramFiles\IP Safety Belt"
+          $data = "$env:ProgramData\IpSafetyBelt"
+          $shots = "$env:RUNNER_TEMP\screens"; New-Item -ItemType Directory -Force $shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot([string]$name) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+            $g = [Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$shots\$name.png"); $g.Dispose(); $bmp.Dispose()
+          }
+          function Probe([string]$url) { curl.exe -s -o NUL --max-time 8 $url | Out-Null; return $LASTEXITCODE }
+          function WaitFor([scriptblock]$cond, [int]$seconds, [string]$what) {
+            for ($i = 0; $i -lt $seconds * 2; $i++) { if (& $cond) { return } ; Start-Sleep -Milliseconds 500 }
+            throw "timed out waiting for: $what"
+          }
+          function Events { Get-Content "$data\events.log" -EA 0 }
+
+          # Install
+          $p = Start-Process $setup -ArgumentList '--install', '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install exited with $($p.ExitCode)" }
+          if ((Get-Service ipsb).Status -ne 'Running') { throw "service not running" }
+          if ((Get-Service ipsb).StartType -ne 'Automatic') { throw "service does not start automatically" }
+          foreach ($f in 'ipsb.exe', 'ipsb-netdiag.exe') { if (-not (Test-Path "$dir\$f")) { throw "$f not installed" } }
+          $un = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\IpSafetyBelt'
+          Write-Host "Installed apps entry: $($un.DisplayName) $($un.DisplayVersion)"
+          if (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').'IP Safety Belt') { throw "tray not registered for sign-in" }
+          (Get-Acl $data).Access | Format-Table IdentityReference, FileSystemRights -AutoSize | Out-String | Write-Host
+          WaitFor { Select-String "$data\status.txt" -Pattern 'running=1' -Quiet -EA 0 } 30 "service status file"
+
+          # Configure through the installed CLI; the service reloads it.
+          $cli = "$dir\ipsb-netdiag.exe"
+          & $cli rule add example.com | Out-Host
+          WaitFor { Select-String "$data\status.txt" -Pattern 'blocked_addresses=[1-9]' -Quiet -EA 0 } 30 "service to block example.com"
+          if ((Probe 'https://example.com') -eq 0) { throw "service did not block example.com" }
+          if ((Probe 'https://github.com') -ne 0) { throw "unconfigured github.com affected by the service" }
+          Write-Host "service blocks example.com, github.com unaffected"
+
+          # Window and tray (screenshots are uploaded as an artifact)
+          $tray = Start-Process "$dir\ipsb.exe" -ArgumentList '--tray' -PassThru
+          foreach ($t in 0, 1, 2, 3) {
+            $w = Start-Process "$dir\ipsb.exe" -ArgumentList '--window', '--tab', "$t" -PassThru
+            Start-Sleep -Seconds 4
+            Shot "window-tab$t"
+            if ($w.HasExited) { throw "window exited early (code $($w.ExitCode))" }
+            Stop-Process -Id $w.Id -Force
+          }
+          if ($tray.HasExited) { throw "tray exited (code $($tray.ExitCode))" }
+
+          # Pause and resume (the tray's Pause action runs exactly this, elevated)
+          Start-Process "$dir\ipsb.exe" -ArgumentList '--set-filtering', 'off', '--quiet' -Wait
+          WaitFor { Select-String "$data\status.txt" -Pattern 'filtering_enabled=0' -Quiet -EA 0 } 20 "pause"
+          WaitFor { (Probe 'https://example.com') -eq 0 } 20 "example.com reachable while paused"
+          Start-Process "$dir\ipsb.exe" -ArgumentList '--set-filtering', 'on', '--quiet' -Wait
+          WaitFor { Select-String "$data\status.txt" -Pattern 'filtering_enabled=1' -Quiet -EA 0 } 20 "resume"
+          WaitFor { (Probe 'https://example.com') -ne 0 } 20 "example.com blocked again after resume"
+          Write-Host "pause/resume ok"
+
+          # Crash: the service process is killed; Windows restarts it.
+          $svcPid = (Get-CimInstance Win32_Service -Filter "Name='ipsb'").ProcessId
+          Stop-Process -Id $svcPid -Force
+          WaitFor { $n = (Get-CimInstance Win32_Service -Filter "Name='ipsb'").ProcessId; $n -and $n -ne $svcPid } 30 "service restart after crash"
+          WaitFor { (Probe 'https://example.com') -ne 0 } 30 "blocking after the automatic restart"
+          Write-Host "service restarted after being killed and blocks again"
+          Shot "after-restart"
+          Events | Select-Object -Last 40
+
+          # Uninstall
+          Stop-Process -Id $tray.Id -Force -EA 0
+          $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--uninstall', '--quiet', '--purge' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall exited with $($p.ExitCode)" }
+          if (Get-Service ipsb -EA 0) { throw "service still registered" }
+          WaitFor { -not (Test-Path "$dir\ipsb.exe") } 20 "installed files removed"
+          if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\IpSafetyBelt') { throw "uninstall entry left behind" }
+          WaitFor { (Probe 'https://example.com') -eq 0 } 20 "example.com reachable after uninstall"
+          Write-Host "uninstall ok"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/screens
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ipsb-netdiag-msvc
-          path: build/Release/ipsb-netdiag.exe
+          name: ipsb-msvc
+          path: |
+            build/Release/ipsb.exe
+            build/Release/ipsb-netdiag.exe
