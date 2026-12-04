@@ -1,0 +1,22 @@
+// IP Safety Belt - public IP detection over HTTPS (WinHTTP).
+#pragma once
+
+#include <optional>
+
+#include "core/public_ip.hpp"
+
+namespace isb::win {
+
+struct PublicIpFetch {
+    PublicIpObservation observation;  // .path is left Unknown; the caller classifies it
+    // Addresses of the TCP connection WinHTTP actually used. The local
+    // address identifies the egress interface of the check request.
+    std::optional<IpAddress> local_address;
+    std::optional<IpAddress> remote_address;
+};
+
+// Tries the default endpoints for `family` in order. Sends nothing but a
+// plain HTTPS GET with a generic User-Agent (spec 13).
+PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms = 5000);
+
+}  // namespace isb::win

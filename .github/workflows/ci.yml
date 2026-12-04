@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (ASan + UBSan)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Smoke-test isb-netdiag on a real Windows network stack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build/Release/isb-netdiag.exe"
+          $state = Join-Path $env:RUNNER_TEMP "isb-state.txt"
+          function Run([string[]]$a) {
+            Write-Host "> isb-netdiag $a"
+            & $exe --state $state @a
+            if ($LASTEXITCODE -ne 0) { throw "isb-netdiag $a exited with $LASTEXITCODE" }
+          }
+          Run @('version')
+          Run @('interfaces')
+          Run @('status')
+          Run @('route', 'github.com', '1.1.1.1')
+          Run @('public-ip')
+          Run @('rule', 'add', 'example.com')
+          Run @('rule', 'list')
+          Run @('check', 'example.com', 'github.com')
+          Get-Content $state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isb-netdiag-msvc
+          path: build/Release/isb-netdiag.exe

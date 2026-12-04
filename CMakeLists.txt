@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.20)
+project(ip_safety_belt VERSION 0.0.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(ISB_BUILD_TESTS "Build unit tests" ON)
+
+if(MSVC)
+  add_compile_options(/W4 /permissive- /utf-8 /EHsc)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# ---------------------------------------------------------------------------
+# Portable core: policy engine, DNS attribution, rules, trust, state.
+# ---------------------------------------------------------------------------
+add_library(isb_core STATIC
+  src/core/ip_address.cpp
+  src/core/domain.cpp
+  src/core/dns_message.cpp
+  src/core/dns_cache.cpp
+  src/core/rules.cpp
+  src/core/network.cpp
+  src/core/policy.cpp
+  src/core/public_ip.cpp
+  src/core/event_log.cpp
+  src/core/state_store.cpp
+)
+target_include_directories(isb_core PUBLIC src)
+target_compile_definitions(isb_core PUBLIC ISB_VERSION="${PROJECT_VERSION}" ISB_VERSION_W=L"${PROJECT_VERSION}")
+
+# ---------------------------------------------------------------------------
+# Windows phase 1: interface discovery, route monitoring, public IP, CLI.
+# ---------------------------------------------------------------------------
+if(WIN32)
+  add_library(isb_platform_win STATIC
+    src/platform/windows/win_util.cpp
+    src/platform/windows/win_interfaces.cpp
+    src/platform/windows/win_routes.cpp
+    src/platform/windows/win_net_monitor.cpp
+    src/platform/windows/win_public_ip.cpp
+    src/platform/windows/win_resolver.cpp
+  )
+  target_link_libraries(isb_platform_win PUBLIC isb_core iphlpapi ws2_32 winhttp dnsapi)
+  target_compile_definitions(isb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
+                                                     WIN32_LEAN_AND_MEAN NOMINMAX)
+
+  add_executable(isb-netdiag src/tools/netdiag.cpp)
+  target_link_libraries(isb-netdiag PRIVATE isb_platform_win)
+  if(MINGW)
+    target_link_options(isb-netdiag PRIVATE -static -municode)
+  endif()
+  install(TARGETS isb-netdiag RUNTIME DESTINATION bin)
+endif()
+
+if(ISB_BUILD_TESTS)
+  enable_testing()
+  add_executable(isb_tests
+    tests/test_main.cpp
+    tests/test_ip_address.cpp
+    tests/test_domain.cpp
+    tests/test_dns.cpp
+    tests/test_network.cpp
+    tests/test_policy.cpp
+    tests/test_public_ip.cpp
+    tests/test_state.cpp
+  )
+  target_link_libraries(isb_tests PRIVATE isb_core)
+  if(MINGW)
+    target_link_options(isb_tests PRIVATE -static)
+  endif()
+  add_test(NAME isb_tests COMMAND isb_tests)
+endif()

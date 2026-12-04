@@ -1,0 +1,116 @@
+# Architecture notes (0.0.1)
+
+This document records the design decisions taken so far and maps them to
+the [specification](specification.md).
+
+## Layering
+
+```
+                +------------------------------------------------+
+  Phase 4/5     | Windows service (C++20)        Desktop UI/tray |
+                +------------------------------------------------+
+  Phase 3       | Enforcement adapter: WFP ALE_AUTH_CONNECT      |
+                |   (or WinDivert prototype) -> FlowContext      |
+                +------------------------------------------------+
+  Phase 1  ✅   | src/platform/windows                           |
+                |   interfaces, routes, change monitor,          |
+                |   public IP (WinHTTP), resolver (DnsQuery)     |
+                +------------------------------------------------+
+  Core     ✅   | src/core (portable, pure, unit-tested)         |
+                |   policy  dns_cache  dns_message  rules        |
+                |   network  public_ip  event_log  state_store   |
+                +------------------------------------------------+
+```
+
+The core never calls the OS. Every input is passed in explicitly: interface
+snapshot, trust store, DNS mappings, current time and "network settling".
+That means each row of the spec's test matrix can be expressed as a
+deterministic unit test (`tests/test_policy.cpp`). It also means the same
+`decide()` function will run unchanged inside the enforcement layer.
+
+## Decision sequence (spec §7.4) — `core/policy.cpp`
+
+| Step | Implementation |
+| --- | --- |
+| Filtering disabled | `Untouched / filtering-disabled` (emergency switch, §12.12) |
+| 1–2 Outer VPN transport | If the destination is a trusted interface's tunnel endpoint and the flow is not inside the tunnel: `Allow / vpn-transport`. This check runs **before** attribution, so a VPN server whose name matches a rule still works. |
+| 3–4 Attribution | `attribute()`: TLS SNI first (ignored when ECH is present), otherwise DNS chains for the address. The result is `NotConfigured` / `Configured` / `Ambiguous` / `Unknown`. |
+| Not configured / unknown | `Untouched` |
+| Ambiguous (shared IP) | `Untouched` and flagged `uncertain` by default. In strict mode (`ambiguous_domain=block`): `Block`. |
+| 5–8 Route | `classify_egress()` on the interface the flow uses. Trusted VPN gives `Allow`. Direct, untrusted VPN or any other non-trusted interface gives `Block`. |
+| 9 Route unknown | `Untouched` and flagged `uncertain` by default. In strict mode: `Block`. |
+| VPN transition | A trusted interface while the network is settling gives `Block / trust-pending`. There is never an allow window (§6.4). |
+
+### Why chains, not just names, in the DNS cache
+
+`www.example.com → example.cdn.net → edge7.cdn.net = 203.0.113.7`
+
+Each address stores the whole resolution chain, keyed by the name the
+application asked for. A CNAME hop of a configured domain is therefore not an
+"unrelated domain sharing the IP". Only a separate chain without a matching
+name, such as `innocent.org → … = 203.0.113.7`, makes the address ambiguous.
+That separation is what prevents collateral blocking (§7.2).
+
+### Trust (spec §6.3)
+
+An interface is trusted only if all of the following hold:
+
+1. Its GUID is in the trust store, recorded with its description and ifType
+   at the moment the user trusted it. If a different adapter appears behind
+   the same GUID, it is not trusted. Renaming the adapter (its alias) does not
+   affect trust.
+2. It is operational (`IfOperStatusUp`).
+3. The route for *this destination* selects it. This is evaluated per flow,
+   so split tunnels work naturally.
+
+`looks_like_vpn()` is a name heuristic used **only** for display labels. It
+never grants trust.
+
+### Connection status
+
+`summarize_connection()` classifies the interfaces chosen by
+`GetBestRoute2` for a public IPv4 and a public IPv6 probe address. No packets
+are sent. The possible statuses are: Connecting, Trusted VPN active, Trusted
+VPN (one family only), Trusted VPN (split tunnel), Direct, Untrusted VPN,
+Route unknown and Offline.
+
+### Public IP (spec §4)
+
+Requests go to family-specific HTTPS endpoints (`api.ipify.org` /
+`api6.ipify.org`, falling back to `ipv4.`/`ipv6.icanhazip.com`). After each
+request, WinHTTP's `WINHTTP_OPTION_CONNECTION_INFO` reports the local address
+of the connection it actually used. That address identifies the egress
+interface, so each observation is labelled with its path (direct, trusted
+VPN, and so on).
+
+Only observations made over the direct path update the ISP identity, and
+only those are compared with the ISP addresses stored on rules. A mismatch is
+reported but never written back automatically (§4.4).
+
+## Phase 2–3 plan (next steps)
+
+* **Passive DNS:** use a WinDivert sniff handle on UDP/TCP port 53, or the
+  ETW `Microsoft-Windows-DNS-Client` provider, as the input to
+  `DnsAttributionCache::ingest()`. The ETW provider also sees answers
+  returned from the local cache.
+* **SNI:** parse the ClientHello from the first TCP payload with WinDivert
+  in sniff mode, or with a stream-layer WFP callout if user-mode filtering
+  proves insufficient.
+* **Enforcement:** register WFP filters at `FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6`.
+  The candidate design uses dynamic per-address block filters that are
+  limited by `FWPM_CONDITION_IP_LOCAL_INTERFACE` to every interface except
+  the trusted one. Filters are recomputed from `decide()` whenever the DNS
+  cache or the route table changes. Because filtering happens at
+  connect-authorization time, the actual egress interface is known (§7.4 step
+  5) and outer tunnel packets, which belong to the VPN client's own socket,
+  are evaluated separately from the inner flows.
+* **Measure before committing (§8.3):** run the `isb-netdiag watch` matrix
+  against WireGuard, OpenVPN (TAP/DCO), IKEv2 and a split-tunnel corporate
+  VPN.
+
+## Persistence
+
+`core/state_store` writes a line-based text file for the prototype. Phase 4
+moves the same model (DomainRules, TrustedInterfaces, PublicIPHistory and
+EventLog, as in §11) into SQLite. The database will be owned by the service,
+with ACLs limited to SYSTEM and Administrators.
