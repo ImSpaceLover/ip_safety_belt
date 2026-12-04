@@ -7,14 +7,13 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 0.0.1, prototype (Phase 1 of 6).** This release **does not block
-> anything yet**. It contains the policy engine and the Windows network
-> discovery code. It also includes `isb-netdiag`, which shows what the engine
-> *would* decide (a dry run). Enforcement through WFP or WinDivert comes in
-> Phase 3. The Windows service, SQLite storage, UI and tray icon come in
-> Phases 4–5.
+> **Status: 0.0.2, prototype (Phases 1–3 in progress).** `isb-netdiag enforce`
+> really blocks configured domains outside trusted VPN interfaces using
+> Windows Filtering Platform (WFP) filters. The filters are dynamic: they
+> disappear when the process exits. Every other command is a dry run. The
+> Windows service, SQLite storage, UI and tray icon come in Phases 4–5.
 
-## What is in 0.0.1
+## What is in 0.0.1 / 0.0.2
 
 | Area | Status |
 | --- | --- |
@@ -29,7 +28,10 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 | Public IP tracking: IPv4 and IPv6 handled separately, history, change detection, and ISP-address mismatches reported without rewriting the rule | ✅ done, unit-tested |
 | Windows: adapter enumeration, per-destination route lookup (`GetBestRoute2`), route/interface/address change notifications, HTTPS public IP check (WinHTTP), system resolver seeding (`DnsQuery`) | ✅ Phase 1 |
 | Plain-text state file (rules, trusted interfaces, settings) | ✅ temporary. SQLite replaces it in Phase 4. |
-| Passive DNS monitoring, WFP/WinDivert enforcement, Windows service, UI, tray | ⏳ Phases 2–5 |
+| Passive DNS through the `Microsoft-Windows-DNS-Client` event trace (`dns-monitor`) | ✅ 0.0.2, verified on Windows in CI |
+| WFP enforcement at connect time, permitted only via trusted interfaces, dynamic session (`enforce`) | ✅ 0.0.2 prototype, block, allow and recovery verified in CI |
+| TLS ClientHello parser (SNI, ALPN, ECH detection) | ✅ 0.0.2, unit-tested. Live capture is not wired up yet. |
+| Windows service, persistent filters, SQLite, UI, tray | ⏳ Phases 4–5 |
 
 ## `isb-netdiag` (Phase 1 prototype CLI)
 
@@ -45,7 +47,9 @@ isb-netdiag rule add example.com --use-current-ip
 isb-netdiag check example.com          # dry run: what would happen to each resolved address
 isb-netdiag route example.com          # which interface the OS would route it over
 isb-netdiag watch                      # live: interface/route changes, decisions, public IP every 60 s
-isb-netdiag filtering off              # global off switch (stored for the future service)
+isb-netdiag filtering off              # global off switch
+isb-netdiag dns-monitor                # (admin) watch every system DNS resolution live
+isb-netdiag enforce                    # (admin) BLOCK configured domains outside trusted VPNs until Ctrl+C
 ```
 
 State is stored in `%ProgramData%\IpSafetyBelt\state.txt`. You can choose a
@@ -61,6 +65,20 @@ A typical experiment for the Phase 1 checks in spec §8.3:
    `block (trust-pending)` and `allow (trusted-route)`.
 5. Try split tunnelling, a second untrusted VPN, IPv6-only and Wi-Fi to
    Ethernet switches, and note the results.
+
+## Releases
+
+`.github/workflows/release.yml` builds with MSVC, runs the tests, and
+publishes a release with the zip and a SHA-256 checksum. You can start it in
+two ways:
+
+* Push a tag such as `v0.0.2`. The version in `CMakeLists.txt` must match the
+  tag.
+* Run it manually from **Actions → release → Run workflow**. Give it a tag and,
+  optionally, the commit to build. If a release with that tag already exists,
+  only its assets are replaced.
+
+Release notes are read from `docs/release-notes/<tag>.md`.
 
 ## Building
 
