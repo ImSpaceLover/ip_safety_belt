@@ -7,7 +7,7 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 1.0.0, command-line tool.** `isb-netdiag enforce` blocks
+> **Status: 0.1.0, command-line tool.** `isb-netdiag enforce` blocks
 > configured domains outside trusted VPN interfaces using Windows Filtering
 > Platform (WFP) filters. A DNS gate makes sure no new address gets through
 > before it is blocked, and open connections are cut when the trusted VPN goes
@@ -15,7 +15,7 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 > other command is a dry run. A Windows service, SQLite storage, UI and tray
 > icon are planned (Phases 4–5).
 
-## What is in 1.0.0
+## What is in 0.1.0
 
 | Area | Status |
 | --- | --- |
@@ -76,7 +76,7 @@ A typical experiment for the Phase 1 checks in spec §8.3:
 publishes a release with the zip and a SHA-256 checksum. You can start it in
 two ways:
 
-* Push a tag such as `v1.0.0`. The version in `CMakeLists.txt` must match the
+* Push a tag such as `v0.1.0`. The version in `CMakeLists.txt` must match the
   tag.
 * Run it manually from **Actions → release → Run workflow**. Give it a tag and,
   optionally, the commit to build. If a release with that tag already exists,
