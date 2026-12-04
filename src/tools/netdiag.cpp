@@ -989,6 +989,7 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
             std::to_string(wfp.filter_count()) + " WFP filters" + (etw_ok ? ", passive DNS" : "") +
             (gate_ok ? ", synchronous DNS gate (zero race)" : "") + (opt.cut ? ", cutting disallowed connections" : "") +
             ". Ctrl+C stops and removes everything.");
+        log(refresh_proxy(ctx).summary);
     }
 
     std::optional<ConnectionStatus> last_status;
