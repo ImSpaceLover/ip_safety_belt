@@ -14,7 +14,10 @@
 // unrelated sites are never blocked (spec 7.2).
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,7 +49,28 @@ struct EnforcementPlan {
     std::vector<PlanNote> skipped;
 };
 
-EnforcementPlan build_enforcement_plan(const PolicyInputs& in);
+// `permitted` overrides which interfaces get permits (see TrustStabilizer).
+// When null, every trusted operational interface is permitted unless
+// in.network_settling is set, in which case none is.
+EnforcementPlan build_enforcement_plan(const PolicyInputs& in, const std::vector<std::uint64_t>* permitted = nullptr);
+
+// Tracks how long each interface has been continuously trusted and
+// operational. Permits are granted only once an interface has been stable
+// for `window` (spec 6.4: no allow window while a VPN is connecting), but an
+// interface that stays up keeps its permits through unrelated network churn.
+class TrustStabilizer {
+public:
+    explicit TrustStabilizer(std::chrono::milliseconds window = std::chrono::milliseconds(2000)) : window_(window) {}
+    void update(const NetworkSnapshot& snapshot, const TrustStore& trust, TimePoint now);
+    std::vector<std::uint64_t> trusted_now() const;           // sorted
+    std::vector<std::uint64_t> stable(TimePoint now) const;   // sorted
+    // Earliest time a currently unstable interface becomes stable.
+    std::optional<TimePoint> next_change(TimePoint now) const;
+
+private:
+    std::chrono::milliseconds window_;
+    std::map<std::uint64_t, TimePoint> since_;
+};
 
 struct PlanDiff {
     std::vector<BlockEntry> added;

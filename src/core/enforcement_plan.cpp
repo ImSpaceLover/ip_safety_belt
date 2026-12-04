@@ -5,12 +5,15 @@
 
 namespace isb {
 
-EnforcementPlan build_enforcement_plan(const PolicyInputs& in) {
+EnforcementPlan build_enforcement_plan(const PolicyInputs& in, const std::vector<std::uint64_t>* permitted_override) {
     EnforcementPlan plan;
     if (!in.settings.filtering_enabled || in.rules.enabled_count() == 0) return plan;
 
     std::vector<std::uint64_t> permitted;
-    if (!in.network_settling) {
+    if (permitted_override) {
+        permitted = *permitted_override;
+        std::sort(permitted.begin(), permitted.end());
+    } else if (!in.network_settling) {
         for (const auto& i : in.network.interfaces)
             if (in.trust.check(i) == TrustStore::Check::Trusted) permitted.push_back(i.luid);
         std::sort(permitted.begin(), permitted.end());
@@ -54,6 +57,42 @@ PlanDiff diff_plans(const std::vector<BlockEntry>& installed, const std::vector<
     for (const auto& [addr, e] : have)
         if (!want.count(addr)) d.removed.push_back(*e);
     return d;
+}
+
+}  // namespace isb
+
+namespace isb {
+
+void TrustStabilizer::update(const NetworkSnapshot& snapshot, const TrustStore& trust, TimePoint now) {
+    std::map<std::uint64_t, TimePoint> next;
+    for (const auto& i : snapshot.interfaces) {
+        if (trust.check(i) != TrustStore::Check::Trusted) continue;
+        auto it = since_.find(i.luid);
+        next[i.luid] = it != since_.end() ? it->second : now;
+    }
+    since_ = std::move(next);
+}
+
+std::vector<std::uint64_t> TrustStabilizer::trusted_now() const {
+    std::vector<std::uint64_t> out;
+    for (const auto& [luid, since] : since_) out.push_back(luid);
+    return out;
+}
+
+std::vector<std::uint64_t> TrustStabilizer::stable(TimePoint now) const {
+    std::vector<std::uint64_t> out;
+    for (const auto& [luid, since] : since_)
+        if (now - since >= window_) out.push_back(luid);
+    return out;
+}
+
+std::optional<TimePoint> TrustStabilizer::next_change(TimePoint now) const {
+    std::optional<TimePoint> best;
+    for (const auto& [luid, since] : since_) {
+        TimePoint t = since + window_;
+        if (t > now && (!best || t < *best)) best = t;
+    }
+    return best;
 }
 
 }  // namespace isb

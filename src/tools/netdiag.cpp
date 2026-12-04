@@ -38,6 +38,9 @@
 #include "platform/windows/win_util.hpp"
 #include "platform/windows/win_dns_etw.hpp"
 #include "platform/windows/win_wfp.hpp"
+#include "platform/windows/win_connections.hpp"
+#include "platform/windows/win_dns_forwarder.hpp"
+#include "platform/windows/win_nrpt.hpp"
 
 using namespace isb;
 
@@ -676,125 +679,245 @@ std::string describe_entry(const Context& ctx, const BlockEntry& e) {
     return s;
 }
 
-int cmd_enforce(Context& ctx, int seconds) {
+struct EnforceOptions {
+    int seconds = 0;
+    bool sync_dns = true;  // NRPT + local DNS gate: zero race on new addresses
+    bool cut = true;       // reset open connections that lose their permit
+};
+
+std::vector<IpAddress> pick_upstreams(const Context& ctx) {
+    std::vector<IpAddress> out;
+    auto add_from = [&](const InterfaceInfo& i) {
+        for (const auto& d : i.dns_servers) {
+            if (d.is_loopback() || d.is_unspecified() || d.is_link_local() || d.is_multicast()) continue;
+            if (d.is_v6() && d.data()[0] == 0xfe && (d.data()[1] & 0xc0) == 0xc0) continue;  // fec0::/10
+            if (std::find(out.begin(), out.end(), d) == out.end()) out.push_back(d);
+        }
+    };
+    // Servers of the interface carrying default traffic first (the trusted VPN's
+    // own DNS while it is the default route), then everything else that is up.
+    auto v4 = egress_for(win::default_probe(AddressFamily::V4));
+    if (v4)
+        if (const auto* i = ctx.snapshot.by_luid(*v4)) add_from(*i);
+    for (const auto& i : ctx.snapshot.interfaces)
+        if (i.oper_up) add_from(i);
+    return out;
+}
+
+std::int64_t file_stamp(const std::string& path) {
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (!GetFileAttributesExW(win::to_wide(path).c_str(), GetFileExInfoStandard, &a)) return 0;
+    return (std::int64_t(a.ftLastWriteTime.dwHighDateTime) << 32) | a.ftLastWriteTime.dwLowDateTime;
+}
+
+int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
     if (!ctx.state.settings.filtering_enabled)
         std::cout << "note: filtering is disabled in settings; nothing will be blocked.\n";
+    // Configured addresses stay blocked long after their TTL: applications
+    // keep using answers longer than they should (zero passthrough).
+    DnsCacheOptions cache_opt;
+    cache_opt.stale_grace = std::chrono::hours(24);
+    ctx.dns = DnsAttributionCache(cache_opt);
 
-    std::mutex m;  // protects ctx.dns
+    std::mutex m;  // guards ctx (dns, snapshot, state), wfp, stabilizer
+    std::mutex upstream_mutex;
+    std::vector<IpAddress> upstreams;
     win::NetworkMonitor monitor;
+    win::WfpEnforcer wfp;
+    win::DnsEtwMonitor etw;
+    win::DnsForwarder forwarder;
+    TrustStabilizer stabilizer;
     std::string err;
-    if (!monitor.start(&err)) {
+
+    auto log = [](const std::string& line) {
+        std::cout << "[" << clock_text() << "] " << line << "\n";
+        std::cout.flush();
+    };
+
+    // Recomputes the plan, commits it to WFP, then cuts connections that are
+    // no longer allowed. Caller holds `m`.
+    auto enforce_now = [&](const char* trigger) {
+        auto now = Clock::now();
+        stabilizer.update(ctx.snapshot, ctx.state.trust, now);
+        auto permitted = stabilizer.stable(now);
+        auto endpoints = ctx.state.trust.tunnel_endpoints();
+        PolicyInputs in{ctx.state.rules, ctx.dns, ctx.state.trust, ctx.snapshot, ctx.state.settings, now, false, endpoints};
+        EnforcementPlan plan = build_enforcement_plan(in, &permitted);
+        PlanDiff diff;
+        std::string e;
+        if (!wfp.apply(plan.entries, &diff, &e)) {
+            log("error: " + e);
+            return;
+        }
+        for (const auto& x : diff.added) log(std::string("+ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
+        for (const auto& x : diff.changed) log(std::string("~ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
+        for (const auto& x : diff.removed) log("- " + x.address.to_string() + " (" + x.domain + ") unblocked");
+        if (!opt.cut) return;
+        auto report = win::cut_disallowed_connections(plan.entries, stabilizer.trusted_now(), ctx.snapshot);
+        for (const auto& c : report.cut)
+            log("x cut TCP " + c.local.to_string() + ":" + std::to_string(c.local_port) + " -> " + c.remote.to_string() +
+                ":" + std::to_string(c.remote_port) + " (pid " + std::to_string(c.pid) + ")");
+        for (const auto& c : report.uncuttable)
+            log("! IPv6 TCP to " + c.remote.to_string() + " (pid " + std::to_string(c.pid) +
+                ") cannot be reset from user mode; its packets are blocked by WFP");
+        for (const auto& x : report.errors) log("error: " + x);
+    };
+
+    if (!monitor.start(&err) || !wfp.open(&err)) {
         std::cerr << "error: " << err << "\n";
         return 1;
     }
     g_monitor = &monitor;
     SetConsoleCtrlHandler(on_console_ctrl, TRUE);
 
-    win::DnsEtwMonitor etw;
     bool etw_ok = etw.start(
         [&](const win::DnsObservation& o) {
             {
                 std::lock_guard<std::mutex> lock(m);
                 ctx.dns.ingest(o.message, Clock::now(), "etw-dns-client");
             }
-            monitor.wake();  // recompute the plan immediately
+            monitor.wake();
         },
         std::chrono::seconds(600), &err);
-    if (!etw_ok)
-        std::cout << "warning: passive DNS unavailable (" << err
-                  << "); only addresses from periodic resolution of rule domains are covered.\n";
+    if (!etw_ok) log("warning: passive DNS unavailable: " + err);
 
-    win::WfpEnforcer wfp;
-    if (!wfp.open(&err)) {
-        std::cerr << "error: " << err << "\n";
-        return 1;
+    // Initial state: snapshot, resolve rule domains, block, cut.
+    {
+        std::lock_guard<std::mutex> lock(m);
+        refresh_snapshot(ctx);
+        for (const auto& r : ctx.state.rules.all()) {
+            if (!r.enabled) continue;
+            for (const auto& n : {r.domain, "www." + r.domain}) {
+                DnsMessage msg;
+                win::resolve_with_system(n, msg, nullptr);
+                ctx.dns.ingest(msg, Clock::now(), "system-resolver");
+            }
+        }
+        std::lock_guard<std::mutex> ul(upstream_mutex);
+        upstreams = pick_upstreams(ctx);
+        enforce_now("start");
     }
 
-    NetworkSettleTracker settle;
+    bool gate_ok = false;
+    if (opt.sync_dns) {
+        gate_ok = forwarder.start(
+            [&] {
+                std::lock_guard<std::mutex> ul(upstream_mutex);
+                return upstreams;
+            },
+            [&](const std::vector<std::uint8_t>& response) {
+                auto msg = parse_dns_message(response.data(), response.size());
+                if (!msg) return;
+                std::lock_guard<std::mutex> lock(m);
+                ctx.dns.ingest(*msg, Clock::now(), "dns-gate");
+                enforce_now(msg->questions.empty() ? "dns-gate" : ("dns-gate " + msg->questions[0].name).c_str());
+            },
+            &err);
+        if (gate_ok) gate_ok = win::install_nrpt_rules(ctx.state.rules, &err);
+        if (!gate_ok) {
+            log("warning: synchronous DNS gate unavailable (" + err + "); new addresses are blocked after a short delay");
+            forwarder.stop();
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m);
+        log("Enforcing: " + std::to_string(wfp.installed().size()) + " addresses, " +
+            std::to_string(wfp.filter_count()) + " WFP filters" + (etw_ok ? ", passive DNS" : "") +
+            (gate_ok ? ", synchronous DNS gate (zero race)" : "") + (opt.cut ? ", cutting disallowed connections" : "") +
+            ". Ctrl+C stops and removes everything.");
+    }
+
     std::optional<ConnectionStatus> last_status;
-    auto next_seed = Clock::now();
-    auto deadline = Clock::now() + std::chrono::seconds(seconds > 0 ? seconds : 365 * 24 * 3600);
-    bool first = true;
-    bool settle_pending = false;
-    std::size_t last_skipped = 0;
+    auto next_seed = Clock::now() + std::chrono::seconds(60);
+    auto deadline = Clock::now() + std::chrono::seconds(opt.seconds > 0 ? opt.seconds : 365 * 24 * 3600);
+    std::int64_t stamp = file_stamp(ctx.state_path);
 
     while (!g_stop && Clock::now() < deadline) {
         auto now = Clock::now();
-        if (!first) {
-            auto timeout = std::chrono::duration_cast<std::chrono::milliseconds>(next_seed - now);
-            if (settle_pending) timeout = std::min(timeout, settle.window());
-            timeout = std::clamp(timeout, std::chrono::milliseconds(100), std::chrono::milliseconds(5000));
-            if (monitor.wait(timeout) > 0) {
-                settle.on_change(Clock::now());
-                settle_pending = true;
-            }
-            if (g_stop) break;
-            now = Clock::now();
-        }
-        if (!refresh_snapshot(ctx)) continue;
-        bool settling = settle.settling(now);
-        if (!settling) settle_pending = false;
-
-        auto summary = current_summary(ctx, settling);
-        if (!last_status || *last_status != summary.status) {
-            std::cout << "[" << clock_text() << "] Connection: " << describe(summary.status) << "\n";
-            last_status = summary.status;
-        }
-
-        if (now >= next_seed) {
-            // Learn rule domains' addresses proactively, so connections made
-            // from already-cached answers are covered too.
-            for (const auto& r : ctx.state.rules.all()) {
-                if (!r.enabled) continue;
-                std::vector<std::string> names = {r.domain};
-                if (r.match == MatchMode::IncludeSubdomains) names.push_back("www." + r.domain);
-                for (const auto& n : names) {
-                    DnsMessage msg;
-                    win::resolve_with_system(n, msg, nullptr);
-                    std::lock_guard<std::mutex> lock(m);
-                    ctx.dns.ingest(msg, Clock::now(), "system-resolver");
-                }
-            }
-            std::lock_guard<std::mutex> lock(m);
-            ctx.dns.expire(Clock::now());
-            next_seed = Clock::now() + std::chrono::seconds(60);
-        }
-
-        EnforcementPlan plan;
+        auto wake_at = std::min(next_seed, now + std::chrono::seconds(2));
         {
             std::lock_guard<std::mutex> lock(m);
-            auto endpoints = ctx.state.trust.tunnel_endpoints();
-            PolicyInputs in{ctx.state.rules, ctx.dns, ctx.state.trust, ctx.snapshot, ctx.state.settings,
-                            Clock::now(), settling, endpoints};
-            plan = build_enforcement_plan(in);
+            if (auto t = stabilizer.next_change(now)) wake_at = std::min(wake_at, *t);
         }
-        PlanDiff diff;
-        if (!wfp.apply(plan.entries, &diff, &err)) {
-            std::cerr << "[" << clock_text() << "] error: " << err << "\n";
-            continue;
+        auto timeout = std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(wake_at - now),
+                                  std::chrono::milliseconds(20), std::chrono::milliseconds(2000));
+        bool changed = monitor.wait(timeout) > 0;
+        if (g_stop) break;
+
+        // Live configuration changes (rules, trust, settings).
+        bool rules_changed = false;
+        if (auto s = file_stamp(ctx.state_path); s != stamp) {
+            stamp = s;
+            std::lock_guard<std::mutex> lock(m);
+            std::string before = serialize_state(ctx.state);
+            load_state(ctx);
+            if (serialize_state(ctx.state) != before) {
+                log("Configuration reloaded");
+                rules_changed = true;
+            }
         }
-        for (const auto& e : diff.added) std::cout << "[" << clock_text() << "] + " << describe_entry(ctx, e) << "\n";
-        for (const auto& e : diff.changed) std::cout << "[" << clock_text() << "] ~ " << describe_entry(ctx, e) << "\n";
-        for (const auto& e : diff.removed)
-            std::cout << "[" << clock_text() << "] - " << e.address.to_string() << " (" << e.domain << ") unblocked\n";
-        if (plan.skipped.size() != last_skipped) {
-            for (const auto& s : plan.skipped)
-                std::cout << "[" << clock_text() << "] ? " << s.address.to_string() << ": " << s.text << "\n";
-            last_skipped = plan.skipped.size();
+
+        {
+            std::lock_guard<std::mutex> lock(m);
+            refresh_snapshot(ctx);
+            {
+                std::lock_guard<std::mutex> ul(upstream_mutex);
+                upstreams = pick_upstreams(ctx);
+            }
+            if (Clock::now() >= next_seed || rules_changed) {
+                for (const auto& r : ctx.state.rules.all()) {
+                    if (!r.enabled) continue;
+                    DnsMessage msg;
+                    win::resolve_with_system(r.domain, msg, nullptr);
+                    ctx.dns.ingest(msg, Clock::now(), "system-resolver");
+                }
+                ctx.dns.expire(Clock::now());
+                next_seed = Clock::now() + std::chrono::seconds(60);
+            }
+            auto summary = current_summary(ctx, false);
+            if (!last_status || *last_status != summary.status) {
+                log("Connection: " + describe(summary.status));
+                last_status = summary.status;
+            }
+            enforce_now(changed ? "network change" : (rules_changed ? "configuration" : "periodic"));
         }
-        if (first) {
-            std::cout << "[" << clock_text() << "] Enforcing: " << wfp.installed().size() << " addresses, "
-                      << wfp.filter_count() << " WFP filters" << (etw_ok ? ", passive DNS active" : "")
-                      << ". Stop with Ctrl+C; all filters are removed on exit.\n";
-            first = false;
-        }
-        std::cout.flush();
+        if (rules_changed && gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) log("warning: " + err);
+    }
+
+    if (gate_ok) {
+        if (!win::remove_nrpt_rules(&err)) log("warning: " + err + " - run 'isb-netdiag cleanup'");
+        forwarder.stop();
     }
     etw.stop();
     wfp.close();
     monitor.stop();
     g_monitor = nullptr;
-    std::cout << "Stopped. All IP Safety Belt filters removed.\n";
+    std::cout << "Stopped. All IP Safety Belt filters and DNS rules removed.\n";
+    return 0;
+}
+
+int cmd_cleanup() {
+    std::string err;
+    if (!win::remove_nrpt_rules(&err)) {
+        std::cerr << "error: " << err << "\n";
+        return 1;
+    }
+    std::cout << "Removed IP Safety Belt NRPT rules and flushed the DNS cache. (WFP filters never outlive the "
+                 "process.)\n";
+    return 0;
+}
+
+int cmd_strict(Context& ctx, const std::vector<std::string>& args) {
+    if (args.size() != 1 || (args[0] != "on" && args[0] != "off")) {
+        std::cerr << "usage: isb-netdiag strict on|off\n";
+        return 2;
+    }
+    ctx.state.settings.ambiguous_domain = args[0] == "on" ? UncertaintyPolicy::Block : UncertaintyPolicy::LogAndLeaveUntouched;
+    if (!save_state(ctx)) return 1;
+    std::cout << "Strict mode " << args[0]
+              << (args[0] == "on" ? ": addresses shared with unrelated domains are blocked too (may break other sites).\n"
+                                  : ": shared addresses are left untouched.\n");
     return 0;
 }
 
@@ -836,7 +959,13 @@ void print_usage() {
                  "  filtering on|off              Global switch (stored for the future service)\n"
                  "  watch [--interval <seconds>]  Monitor route/interface/public IP changes live (dry run)\n"
                  "  dns-monitor [--seconds N] [--raw]   Passive DNS via the DNS Client ETW provider (admin)\n"
-                 "  enforce [--seconds N]         BLOCK configured domains outside trusted VPNs via WFP (admin)\n"
+                 "  enforce [--seconds N] [--no-sync-dns] [--no-cut]\n"
+                 "                                BLOCK configured domains outside trusted VPNs via WFP (admin).\n"
+                 "                                Configured names resolve through a local DNS gate that installs\n"
+                 "                                the block before answering; open connections that lose their\n"
+                 "                                permit (e.g. VPN disabled) are cut.\n"
+                 "  strict on|off                 Also block addresses shared with unrelated domains\n"
+                 "  cleanup                       Remove leftover DNS gate rules after a crash (admin)\n"
                  "  selftest                      Internal consistency checks\n\n"
                  "State file (default): " << default_state_path() << "\n"
                  "Only 'enforce' blocks traffic, and only while it runs: its WFP filters are\n"
@@ -885,7 +1014,15 @@ int wmain(int argc, wchar_t** argv) {
     };
     auto has_flag = [&](const char* name) { return std::find(rest.begin(), rest.end(), name) != rest.end(); };
     if (cmd == "dns-monitor") return cmd_dns_monitor(ctx, int_flag("--seconds", 0), has_flag("--raw"));
-    if (cmd == "enforce") return cmd_enforce(ctx, int_flag("--seconds", 0));
+    if (cmd == "enforce") {
+        EnforceOptions o;
+        o.seconds = int_flag("--seconds", 0);
+        o.sync_dns = !has_flag("--no-sync-dns");
+        o.cut = !has_flag("--no-cut");
+        return cmd_enforce(ctx, o);
+    }
+    if (cmd == "cleanup") return cmd_cleanup();
+    if (cmd == "strict") return cmd_strict(ctx, rest);
     if (cmd == "selftest") return cmd_selftest();
     if (cmd == "watch") {
         int interval = 60;

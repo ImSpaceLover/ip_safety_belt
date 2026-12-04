@@ -91,3 +91,42 @@ TEST(plan_diff) {
     CHECK_EQ(d.removed.size(), 3u);
     CHECK(diff_plans(after, after).added.empty());
 }
+
+TEST(trust_stabilizer_withholds_only_new_interfaces) {
+    using namespace std::chrono_literals;
+    TrustStabilizer st(2000ms);
+    auto net = snapshot();
+    auto trust = trust_wireguard();
+    auto t0 = TimePoint{} + 100s;
+    st.update(net, trust, t0);  // VPN just came up
+    CHECK(st.trusted_now() == std::vector<std::uint64_t>{kWireGuardLuid});
+    CHECK(st.stable(t0 + 1s).empty());
+    CHECK(st.next_change(t0 + 1s) == t0 + 2s);
+    CHECK(st.stable(t0 + 2s) == std::vector<std::uint64_t>{kWireGuardLuid});
+
+    // Unrelated churn (another update while the VPN stays up) keeps stability.
+    st.update(net, trust, t0 + 10s);
+    CHECK(st.stable(t0 + 10s) == std::vector<std::uint64_t>{kWireGuardLuid});
+
+    // VPN disabled: trust is gone immediately.
+    net.interfaces[1].oper_up = false;
+    st.update(net, trust, t0 + 11s);
+    CHECK(st.trusted_now().empty());
+    CHECK(st.stable(t0 + 11s).empty());
+
+    // Reconnect starts a fresh settle window.
+    net.interfaces[1].oper_up = true;
+    st.update(net, trust, t0 + 20s);
+    CHECK(st.stable(t0 + 21s).empty());
+    CHECK(!st.stable(t0 + 22s).empty());
+}
+
+TEST(plan_uses_explicit_permits) {
+    PlanWorld w;
+    std::vector<std::uint64_t> none;
+    for (const auto& e : [&] {
+             PolicyInputs in{w.rules, w.dns, w.trust, w.net, w.settings, w.now, false, w.endpoints};
+             return build_enforcement_plan(in, &none).entries;
+         }())
+        CHECK(e.permitted_luids.empty());
+}

@@ -76,37 +76,113 @@ jobs:
           $state = Join-Path $env:RUNNER_TEMP "enforce-state.txt"
           & $exe --state $state rule add example.com | Out-Host
           function Probe([string]$url) {
-            curl.exe -s -o NUL --max-time 10 -w "%{http_code}" $url | Out-Null
+            curl.exe -s -o NUL --max-time 10 $url | Out-Null
             return $LASTEXITCODE
           }
           if ((Probe 'https://example.com') -ne 0) { throw "baseline: example.com should be reachable" }
-
-          $out = Join-Path $env:RUNNER_TEMP "enforce.txt"
           $p = Start-Process -FilePath $exe -ArgumentList @('--state', $state, 'enforce', '--seconds', '120') `
-                 -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow
-          $ready = $false
-          for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
-            Start-Sleep -Milliseconds 500
-            $ready = (Test-Path $out) -and (Select-String -Path $out -Pattern 'Enforcing:' -Quiet)
-          }
-          Get-Content $out
-          if (-not $ready) { Get-Content "$out.err"; throw "enforce did not start" }
-
+                 -RedirectStandardOutput "$env:RUNNER_TEMP/enforce.txt" -PassThru -NoNewWindow
+          for ($i = 0; $i -lt 60 -and -not (Select-String "$env:RUNNER_TEMP/enforce.txt" -Pattern 'Enforcing:' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
           $blocked = Probe 'https://example.com'
           $other = Probe 'https://github.com'
-          Write-Host "example.com curl exit code while enforcing: $blocked (0 = connected)"
-          Write-Host "github.com  curl exit code while enforcing: $other"
-          Get-Content $out
-
+          Get-Content "$env:RUNNER_TEMP/enforce.txt"
           Stop-Process -Id $p.Id -Force
-          Start-Sleep -Seconds 3
+          Start-Sleep -Seconds 2
+          # Killed without cleanup: DNS gate rules remain, configured domain fails closed.
+          $closed = Probe 'https://example.com'
+          & $exe cleanup | Out-Host
           $after = Probe 'https://example.com'
-          Write-Host "example.com curl exit code after enforce was killed: $after"
-
-          if ($blocked -eq 0) { throw "example.com was NOT blocked over the direct route" }
+          Write-Host "blocked=$blocked other=$other closed-after-kill=$closed after-cleanup=$after"
+          if ($blocked -eq 0) { throw "example.com was NOT blocked" }
           if ($other -ne 0) { throw "unconfigured github.com was affected" }
-          if ($after -ne 0) { throw "connectivity was not restored after the process exited" }
-          Write-Host "PASS: configured domain blocked, unconfigured untouched, recovery on exit"
+          if ($closed -eq 0) { throw "expected fail-closed resolution after a kill" }
+          if ($after -ne 0) { throw "connectivity not restored after cleanup" }
+
+      - name: Zero passthrough for never-seen addresses (DNS gate)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $ips = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112','208.67.222.222','208.67.220.220')
+          function Attempts([string]$tag) {
+            $through = 0
+            foreach ($ip in $ips) {
+              $name = ($ip -replace '\.', '-') + ".$tag.nip.io"
+              curl.exe -s -k -o NUL --max-time 6 "https://$name/" | Out-Null
+              $code = $LASTEXITCODE
+              Write-Host "  $name -> curl exit $code"
+              if ($code -eq 0) { $through++ }
+            }
+            return $through
+          }
+          foreach ($mode in @('gate', 'nogate')) {
+            $state = Join-Path $env:RUNNER_TEMP "race-$mode.txt"
+            & $exe --state $state rule add nip.io | Out-Null
+            $args2 = @('--state', $state, 'enforce', '--seconds', '120')
+            if ($mode -eq 'nogate') { $args2 += '--no-sync-dns' }
+            $log = "$env:RUNNER_TEMP/race-$mode.log"
+            $p = Start-Process -FilePath $exe -ArgumentList $args2 -RedirectStandardOutput $log -PassThru -NoNewWindow
+            for ($i = 0; $i -lt 60 -and -not (Select-String $log -Pattern 'Enforcing:' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
+            Write-Host "== $mode =="
+            $through = Attempts $mode
+            Get-Content $log | Select-Object -First 40
+            Stop-Process -Id $p.Id -Force
+            & $exe cleanup | Out-Null
+            Write-Host "$mode : $through of $($ips.Count) never-seen addresses got through"
+            if ($mode -eq 'gate' -and $through -ne 0) { throw "DNS gate let $through connection(s) through" }
+            "$mode=$through" | Out-File -Append "$env:RUNNER_TEMP/race-summary.txt"
+          }
+          Get-Content "$env:RUNNER_TEMP/race-summary.txt"
+
+      - name: Open connections are cut when the trusted interface goes away
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $ifIndex = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
+          function Req($stream) {
+            $b = [Text.Encoding]::ASCII.GetBytes("HEAD / HTTP/1.1`r`nHost: example.com`r`nConnection: keep-alive`r`n`r`n")
+            $stream.Write($b, 0, $b.Length)
+            $buf = New-Object byte[] 8192
+            return $stream.Read($buf, 0, $buf.Length)
+          }
+          foreach ($mode in @('cut', 'nocut')) {
+            $state = Join-Path $env:RUNNER_TEMP "cut-$mode.txt"
+            & $exe --state $state rule add example.com | Out-Null
+            # Stand-in for the trusted VPN: trust the adapter carrying the traffic.
+            & $exe --state $state trust "$ifIndex" | Out-Host
+            $args2 = @('--state', $state, 'enforce', '--seconds', '120')
+            if ($mode -eq 'nocut') { $args2 += '--no-cut' }
+            $log = "$env:RUNNER_TEMP/cut-$mode.log"
+            $p = Start-Process -FilePath $exe -ArgumentList $args2 -RedirectStandardOutput $log -PassThru -NoNewWindow
+            for ($i = 0; $i -lt 60 -and -not (Select-String $log -Pattern 'Enforcing:' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep -Seconds 4   # trust settles, permits installed
+            $c = [System.Net.Sockets.TcpClient]::new('example.com', 80)
+            $s = $c.GetStream(); $s.ReadTimeout = 6000
+            $n1 = Req $s
+            Write-Host "== $mode == connection open via trusted interface, first response $n1 bytes"
+            if ($n1 -le 0) { throw "trusted connection did not work" }
+            & $exe --state $state untrust "$ifIndex" | Out-Host     # trust lost (VPN disabled)
+            Start-Sleep -Seconds 5
+            $result = 'still working'
+            try { $n2 = Req $s; if ($n2 -le 0) { $result = 'closed' } }
+            catch {
+              $se = $_.Exception.InnerException
+              while ($se -and -not ($se -is [System.Net.Sockets.SocketException])) { $se = $se.InnerException }
+              $result = if ($se) { "socket error $($se.ErrorCode) ($($se.SocketErrorCode))" } else { $_.Exception.Message }
+            }
+            $c.Dispose()
+            $new = curl.exe -s -o NUL --max-time 8 http://example.com; $newCode = $LASTEXITCODE
+            Get-Content $log
+            Stop-Process -Id $p.Id -Force
+            & $exe cleanup | Out-Null
+            Write-Host "$mode : existing connection after trust loss -> $result ; new connection curl exit $newCode"
+            if ($newCode -eq 0) { throw "new connection allowed after trust loss" }
+            if ($mode -eq 'cut') {
+              if ($result -eq 'still working') { throw "open connection was NOT cut" }
+              if (-not (Select-String $log -Pattern 'x cut TCP' -Quiet)) { throw "no cut logged" }
+            }
+          }
 
       - uses: actions/upload-artifact@v4
         with:

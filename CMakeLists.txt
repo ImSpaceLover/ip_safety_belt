@@ -48,6 +48,9 @@ if(WIN32)
     src/platform/windows/win_resolver.cpp
     src/platform/windows/win_dns_etw.cpp
     src/platform/windows/win_wfp.cpp
+    src/platform/windows/win_connections.cpp
+    src/platform/windows/win_dns_forwarder.cpp
+    src/platform/windows/win_nrpt.cpp
   )
   target_link_libraries(isb_platform_win PUBLIC isb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32)
   target_compile_definitions(isb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
