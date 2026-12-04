@@ -63,6 +63,8 @@ TEST(proxy_assessment_states) {
     std::vector<TrustedProxy> trusted{{"C:\\Program Files\\Happ\\core\\xray.exe", 1}};
     SystemProxyConfig cfg;
     CHECK(assess_proxy(cfg, std::nullopt, trusted).state == ProxyState::None);
+    cfg.auto_detect = true;  // Windows default: not a proxy by itself
+    CHECK(assess_proxy(cfg, std::nullopt, trusted).state == ProxyState::None);
     cfg.pac_url = "http://127.0.0.1/pac";
     CHECK(assess_proxy(cfg, std::nullopt, trusted).state == ProxyState::ScriptOnly);
 

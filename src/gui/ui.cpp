@@ -420,14 +420,22 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             refresh_events();
             if (++network_tick_ % 3 == 0 && tab_ == 2) refresh_network();
             return 0;
-        case WM_CTLCOLORSTATIC:
-            if (reinterpret_cast<HWND>(l) == c_[IDC_BANNER]) {
-                HDC dc = reinterpret_cast<HDC>(w);
+        case WM_CTLCOLORSTATIC: {
+            HWND ctl = reinterpret_cast<HWND>(l);
+            HDC dc = reinterpret_cast<HDC>(w);
+            if (ctl == c_[IDC_BANNER]) {
                 SetTextColor(dc, RGB(255, 255, 255));
                 SetBkColor(dc, banner_color_);
                 return reinterpret_cast<LRESULT>(banner_brush_);
             }
+            if (ctl != c_[IDC_NOTE]) {
+                // Controls on the tab pages sit on the page's window color.
+                SetBkColor(dc, GetSysColor(COLOR_WINDOW));
+                SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+                return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+            }
             break;
+        }
         case WM_CLOSE:
             DestroyWindow(hwnd_);
             return 0;

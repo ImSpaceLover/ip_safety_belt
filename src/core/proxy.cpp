@@ -179,11 +179,11 @@ ProxyAssessment assess_proxy(const SystemProxyConfig& config, const std::optiona
     ProxyAssessment a;
     const ProxyServer* server = proxy_for_https(config);
     if (!server) {
-        if (!config.pac_url.empty() || config.auto_detect) {
+        // "Automatically detect settings" alone is the Windows default and
+        // almost never finds a proxy; only an explicit setup script counts.
+        if (!config.pac_url.empty()) {
             a.state = ProxyState::ScriptOnly;
-            a.summary = "Automatic proxy configuration" +
-                        (config.pac_url.empty() ? std::string(" (auto-detect)") : " (" + config.pac_url + ")") +
-                        "; not evaluated";
+            a.summary = "Proxy setup script " + config.pac_url + " (not evaluated)";
         } else {
             a.state = ProxyState::None;
             a.summary = "No system proxy";
