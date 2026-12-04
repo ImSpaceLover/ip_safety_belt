@@ -1,7 +1,7 @@
 #include "core/tls_client_hello.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 TEST(client_hello_sni_and_alpn) {
     auto hello = build_client_hello("WWW.Example.com", false, {"h2", "http/1.1"});

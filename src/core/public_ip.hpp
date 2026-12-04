@@ -14,7 +14,7 @@
 #include "core/ip_address.hpp"
 #include "core/network.hpp"
 
-namespace isb {
+namespace ipsb {
 
 struct PublicIpEndpoint {
     std::string host;
@@ -74,4 +74,4 @@ private:
     std::size_t history_limit_;
 };
 
-}  // namespace isb
+}  // namespace ipsb

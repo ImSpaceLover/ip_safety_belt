@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace isb {
+namespace ipsb {
 
 const char* to_string(MatchMode mode) {
     return mode == MatchMode::Exact ? "exact" : "include-subdomains";
@@ -115,4 +115,4 @@ std::string describe_coverage(std::string_view rule_domain, MatchMode mode) {
            "). Names that merely contain the text, such as other" + d + ", are NOT covered.";
 }
 
-}  // namespace isb
+}  // namespace ipsb

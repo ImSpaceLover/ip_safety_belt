@@ -83,12 +83,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = "isb-netdiag-$env:VERSION-win-x64"
+          $name = "ipsb-netdiag-$env:VERSION-win-x64"
           $stage = Join-Path $env:RUNNER_TEMP $name
           New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item src/build/Release/isb-netdiag.exe, src/build/Release/isb_tests.exe, src/README.md $stage
+          Copy-Item src/build/Release/ipsb-netdiag.exe, src/build/Release/ipsb_tests.exe, src/README.md $stage
           Copy-Item src/docs/ARCHITECTURE.md $stage
-          & "$stage/isb-netdiag.exe" version
+          & "$stage/ipsb-netdiag.exe" version
           if ($LASTEXITCODE -ne 0) { throw "packaged binary does not run" }
           $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
           Compress-Archive -Path $stage -DestinationPath $zip -Force

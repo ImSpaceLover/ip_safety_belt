@@ -17,7 +17,7 @@
 
 #include "core/dns_message.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 struct DnsObservation {
     std::uint32_t process_id = 0;
@@ -55,4 +55,4 @@ private:
     bool running_ = false;
 };
 
-}  // namespace isb::win
+}  // namespace ipsb::win

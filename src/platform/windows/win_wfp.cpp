@@ -19,7 +19,7 @@
 #define RPC_C_AUTHN_DEFAULT 0xFFFFFFFFL
 #endif
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -82,7 +82,7 @@ bool WfpEnforcer::open(std::string* error) {
         if (error)
             *error = "FwpmSubLayerAdd0 failed: " + error_message(rc) +
                      (rc == ERROR_ACCESS_DENIED ? " - run as administrator"
-                                                : " - is another isb-netdiag enforce instance running?");
+                                                : " - is another ipsb-netdiag enforce instance running?");
         close();
         return false;
     }
@@ -228,4 +228,4 @@ std::string wfp_constants_selftest() {
 #endif
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

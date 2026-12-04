@@ -6,7 +6,7 @@
 
 #include "core/public_ip.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 struct PublicIpFetch {
     PublicIpObservation observation;  // .path is left Unknown; the caller classifies it
@@ -25,4 +25,4 @@ struct PublicIpFetch {
 // shows the address the proxy's traffic leaves from (e.g. a VPN server).
 PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms = 5000, const std::string& via_proxy = {});
 
-}  // namespace isb::win
+}  // namespace ipsb::win

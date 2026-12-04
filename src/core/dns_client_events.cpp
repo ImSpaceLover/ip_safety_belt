@@ -2,7 +2,7 @@
 
 #include "core/domain.hpp"
 
-namespace isb {
+namespace ipsb {
 
 namespace {
 
@@ -71,4 +71,4 @@ std::optional<DnsMessage> dns_message_from_client_event(std::string_view query_n
     return m;
 }
 
-}  // namespace isb
+}  // namespace ipsb

@@ -1,7 +1,7 @@
 #include "core/domain.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 static std::string norm(const char* s) {
     auto r = parse_domain_input(s);

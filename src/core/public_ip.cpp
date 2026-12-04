@@ -1,6 +1,6 @@
 #include "core/public_ip.hpp"
 
-namespace isb {
+namespace ipsb {
 
 const std::vector<PublicIpEndpoint>& default_public_ip_endpoints(AddressFamily family) {
     static const std::vector<PublicIpEndpoint> v4 = {
@@ -57,4 +57,4 @@ std::optional<PublicIpChange> PublicIpTracker::record(const PublicIpObservation&
     return change;
 }
 
-}  // namespace isb
+}  // namespace ipsb

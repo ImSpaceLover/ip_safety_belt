@@ -10,7 +10,7 @@
 
 #include <winhttp.h>
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -138,4 +138,4 @@ ProxyAssessment detect_proxy(const std::vector<TrustedProxy>& trusted) {
     return assess_proxy(cfg, listener, trusted);
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

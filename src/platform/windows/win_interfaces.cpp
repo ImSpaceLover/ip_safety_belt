@@ -5,7 +5,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 bool capture_network_snapshot(NetworkSnapshot& out, std::string* error) {
     static std::uint64_t generation = 0;
@@ -94,4 +94,4 @@ std::vector<IpAddress> tunnel_endpoint_candidates(const NetworkSnapshot& snapsho
     return out;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

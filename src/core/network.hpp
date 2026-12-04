@@ -12,7 +12,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb {
+namespace ipsb {
 
 // IANA ifType values used by Windows (ipifcons.h).
 namespace if_type {
@@ -138,4 +138,4 @@ ConnectionSummary summarize_connection(const NetworkSnapshot& snapshot, const Tr
                                        std::optional<std::uint64_t> default_egress_v4,
                                        std::optional<std::uint64_t> default_egress_v6, bool settling);
 
-}  // namespace isb
+}  // namespace ipsb

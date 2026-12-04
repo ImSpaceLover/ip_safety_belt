@@ -2,7 +2,7 @@
 #include "core/rules.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 static IpAddress ip(const char* s) { return *IpAddress::parse(s); }
 

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace isbtest {
+namespace ipsbtest {
 
 struct TestCase {
     const char* name;
@@ -33,18 +33,18 @@ inline void report(const char* file, int line, const std::string& what) {
     std::cerr << "  FAILED " << file << ":" << line << ": " << what << "\n";
 }
 
-}  // namespace isbtest
+}  // namespace ipsbtest
 
-#define ISB_CAT2(a, b) a##b
-#define ISB_CAT(a, b) ISB_CAT2(a, b)
+#define IPSB_CAT2(a, b) a##b
+#define IPSB_CAT(a, b) IPSB_CAT2(a, b)
 #define TEST(name)                                                                     \
     static void name();                                                                \
-    static ::isbtest::Registrar ISB_CAT(registrar_, name)(#name, &name);               \
+    static ::ipsbtest::Registrar IPSB_CAT(registrar_, name)(#name, &name);               \
     static void name()
 
 #define CHECK(cond)                                                        \
     do {                                                                   \
-        if (!(cond)) ::isbtest::report(__FILE__, __LINE__, "CHECK(" #cond ")"); \
+        if (!(cond)) ::ipsbtest::report(__FILE__, __LINE__, "CHECK(" #cond ")"); \
     } while (0)
 
 #define CHECK_EQ(a, b)                                                                              \
@@ -54,6 +54,6 @@ inline void report(const char* file, int line, const std::string& what) {
         if (!(va_ == vb_)) {                                                                        \
             std::ostringstream os_;                                                                 \
             os_ << "CHECK_EQ(" #a ", " #b ") got [" << va_ << "] vs [" << vb_ << "]";               \
-            ::isbtest::report(__FILE__, __LINE__, os_.str());                                       \
+            ::ipsbtest::report(__FILE__, __LINE__, os_.str());                                       \
         }                                                                                           \
     } while (0)

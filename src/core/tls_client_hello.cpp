@@ -4,7 +4,7 @@
 
 #include "core/domain.hpp"
 
-namespace isb {
+namespace ipsb {
 
 namespace {
 
@@ -183,4 +183,4 @@ std::vector<std::uint8_t> build_client_hello(const std::string& sni, bool with_e
     return rec;
 }
 
-}  // namespace isb
+}  // namespace ipsb

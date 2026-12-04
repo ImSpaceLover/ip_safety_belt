@@ -4,7 +4,7 @@
 
 #include "core/domain.hpp"
 
-namespace isb {
+namespace ipsb {
 
 DnsAttributionCache::DnsAttributionCache(DnsCacheOptions options) : options_(options) {}
 
@@ -149,4 +149,4 @@ void DnsAttributionCache::clear() {
     by_address_.clear();
 }
 
-}  // namespace isb
+}  // namespace ipsb

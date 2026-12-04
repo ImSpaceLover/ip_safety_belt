@@ -1,4 +1,4 @@
-// isb-netdiag - IP Safety Belt route-aware domain blocking (command-line tool).
+// ipsb-netdiag - IP Safety Belt route-aware domain blocking (command-line tool).
 //
 // Enumerates interfaces, lets the user mark trusted VPN interfaces and
 // trusted local proxies, manages domain rules, checks the public IP over
@@ -45,7 +45,7 @@
 #include "platform/windows/win_nrpt.hpp"
 #include "platform/windows/win_proxy.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 namespace {
 
@@ -244,14 +244,14 @@ int cmd_status(Context& ctx) {
                      "                 through it. Other apps, and anything the proxy itself sends direct, follow\n"
                      "                 the route above.\n";
     else if (p.state == ProxyState::Untrusted && !p.program.empty())
-        std::cout << "                 If this is your VPN client in proxy mode: isb-netdiag trust-proxy\n";
+        std::cout << "                 If this is your VPN client in proxy mode: ipsb-netdiag trust-proxy\n";
     std::cout << "Filtering        " << (ctx.state.settings.filtering_enabled ? "enabled" : "DISABLED")
-              << " (blocking happens only while 'isb-netdiag enforce' runs)\n";
+              << " (blocking happens only while 'ipsb-netdiag enforce' runs)\n";
     std::cout << "Enabled rules    " << ctx.state.rules.enabled_count() << "\n";
     auto candidates = win::tunnel_endpoint_candidates(ctx.snapshot);
     if (!candidates.empty())
         std::cout << "VPN endpoint candidates (host routes outside the tunnel): " << join(candidates) << "\n"
-                  << "  add one with: isb-netdiag endpoint add <GUID> <address>\n";
+                  << "  add one with: ipsb-netdiag endpoint add <GUID> <address>\n";
     return 0;
 }
 
@@ -291,7 +291,7 @@ void check_public_ip(Context& ctx, bool verbose) {
             for (const auto& m : mismatches)
                 std::cout << "  ! Rule " << m.rule_id << " (" << m.domain << ") stored ISP " << to_string(m.family)
                           << " " << m.stored.to_string() << ", detected " << m.detected.to_string()
-                          << ". Not changed automatically; update with: isb-netdiag rule use-current-ip " << m.rule_id
+                          << ". Not changed automatically; update with: ipsb-netdiag rule use-current-ip " << m.rule_id
                           << "\n";
         }
     }
@@ -407,7 +407,7 @@ int cmd_check(Context& ctx, const std::vector<std::string>& names) {
                 std::cout << "  via system proxy  not filtered: apps connect to " << p.server->to_string() << " (" << who
                           << "), which is NOT trusted.\n"
                           << "                    Its onward connections are judged like any direct connection below.\n"
-                          << "                    If it is your VPN client in proxy mode: isb-netdiag trust-proxy\n";
+                          << "                    If it is your VPN client in proxy mode: ipsb-netdiag trust-proxy\n";
         }
         for (const auto& a : addrs) {
             // Evaluate as a TLS connection to this name (SNI visible), and as
@@ -421,7 +421,7 @@ int cmd_check(Context& ctx, const std::vector<std::string>& names) {
                       << ") " << addr_only.explanation << "\n";
         }
     }
-    std::cout << "\nDry run: nothing was blocked. 'isb-netdiag enforce' applies these decisions.\n";
+    std::cout << "\nDry run: nothing was blocked. 'ipsb-netdiag enforce' applies these decisions.\n";
     return 0;
 }
 
@@ -431,7 +431,7 @@ int cmd_trust(Context& ctx, const std::string& token, bool trusted) {
     if (!i) {
         if (!trusted && ctx.state.trust.remove(token)) return save_state(ctx) ? 0 : 1;
         std::cerr << "error: no single interface matches '" << token
-                  << "'. Use the GUID from 'isb-netdiag interfaces'.\n";
+                  << "'. Use the GUID from 'ipsb-netdiag interfaces'.\n";
         return 1;
     }
     if (trusted && i->medium() != InterfaceMedium::Tunnel && i->medium() != InterfaceMedium::Virtual &&
@@ -469,7 +469,7 @@ int cmd_proxy(Context& ctx) {
         for (const auto& t : ctx.state.proxies) std::cout << "  " << t.program << "\n";
     }
     if (p.state == ProxyState::Untrusted && !p.program.empty())
-        std::cout << "\nIf this is your VPN client in proxy mode, trust it with: isb-netdiag trust-proxy\n";
+        std::cout << "\nIf this is your VPN client in proxy mode, trust it with: ipsb-netdiag trust-proxy\n";
     return 0;
 }
 
@@ -511,7 +511,7 @@ int cmd_trust_proxy(Context& ctx, const std::vector<std::string>& args, bool tru
 
 int cmd_endpoint(Context& ctx, const std::vector<std::string>& args) {
     if (args.size() != 3 || (args[0] != "add" && args[0] != "remove")) {
-        std::cerr << "usage: isb-netdiag endpoint add|remove <GUID> <address>\n";
+        std::cerr << "usage: ipsb-netdiag endpoint add|remove <GUID> <address>\n";
         return 2;
     }
     auto* t = ctx.state.trust.find(args[1]);
@@ -551,10 +551,10 @@ void print_rule(const DomainRule& r) {
 
 int cmd_rule(Context& ctx, const std::vector<std::string>& args) {
     auto usage = [] {
-        std::cerr << "usage: isb-netdiag rule add <domain> [--exact] [--use-current-ip]\n"
-                     "       isb-netdiag rule list\n"
-                     "       isb-netdiag rule enable|disable|remove|use-current-ip <id>\n"
-                     "       isb-netdiag rule edit <id> <domain> [--exact|--subdomains]\n";
+        std::cerr << "usage: ipsb-netdiag rule add <domain> [--exact] [--use-current-ip]\n"
+                     "       ipsb-netdiag rule list\n"
+                     "       ipsb-netdiag rule enable|disable|remove|use-current-ip <id>\n"
+                     "       ipsb-netdiag rule edit <id> <domain> [--exact|--subdomains]\n";
         return 2;
     };
     if (args.empty()) return usage();
@@ -1064,7 +1064,7 @@ int cmd_enforce(Context& ctx, const EnforceOptions& opt) {
     }
 
     if (gate_ok) {
-        if (!win::remove_nrpt_rules(&err)) log("warning: " + err + " - run 'isb-netdiag cleanup'");
+        if (!win::remove_nrpt_rules(&err)) log("warning: " + err + " - run 'ipsb-netdiag cleanup'");
         forwarder.stop();
     }
     etw.stop();
@@ -1088,7 +1088,7 @@ int cmd_cleanup() {
 
 int cmd_strict(Context& ctx, const std::vector<std::string>& args) {
     if (args.size() != 1 || (args[0] != "on" && args[0] != "off")) {
-        std::cerr << "usage: isb-netdiag strict on|off\n";
+        std::cerr << "usage: ipsb-netdiag strict on|off\n";
         return 2;
     }
     ctx.state.settings.ambiguous_domain = args[0] == "on" ? UncertaintyPolicy::Block : UncertaintyPolicy::LogAndLeaveUntouched;
@@ -1111,7 +1111,7 @@ int cmd_selftest() {
 
 int cmd_filtering(Context& ctx, const std::vector<std::string>& args) {
     if (args.size() != 1 || (args[0] != "on" && args[0] != "off")) {
-        std::cerr << "usage: isb-netdiag filtering on|off\n";
+        std::cerr << "usage: ipsb-netdiag filtering on|off\n";
         return 2;
     }
     ctx.state.settings.filtering_enabled = args[0] == "on";
@@ -1121,8 +1121,8 @@ int cmd_filtering(Context& ctx, const std::vector<std::string>& args) {
 }
 
 void print_usage() {
-    std::cout << "isb-netdiag " ISB_VERSION " - IP Safety Belt route-aware domain blocking\n\n"
-                 "usage: isb-netdiag [--state <file>] <command> [args]\n\n"
+    std::cout << "ipsb-netdiag " IPSB_VERSION " - IP Safety Belt route-aware domain blocking\n\n"
+                 "usage: ipsb-netdiag [--state <file>] <command> [args]\n\n"
                  "  interfaces [--all]            List adapters: GUID, type, state, trust, default routes\n"
                  "  status                        Connection classification (direct / trusted VPN / ...)\n"
                  "  public-ip                     Detect public IPv4 and IPv6 over HTTPS\n"
@@ -1171,7 +1171,7 @@ int wmain(int argc, wchar_t** argv) {
         return args.empty() ? 2 : 0;
     }
     if (args[0] == "version" || args[0] == "--version") {
-        std::cout << "isb-netdiag " ISB_VERSION "\n";
+        std::cout << "ipsb-netdiag " IPSB_VERSION "\n";
         return 0;
     }
     if (!load_state(ctx)) return 1;

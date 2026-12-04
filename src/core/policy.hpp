@@ -16,7 +16,7 @@
 #include "core/network.hpp"
 #include "core/rules.hpp"
 
-namespace isb {
+namespace ipsb {
 
 enum class UncertaintyPolicy {
     LogAndLeaveUntouched,  // default (spec 3.1, 7.2, 12.7)
@@ -126,4 +126,4 @@ private:
     bool changed_ = false;
 };
 
-}  // namespace isb
+}  // namespace ipsb

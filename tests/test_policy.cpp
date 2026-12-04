@@ -2,7 +2,7 @@
 #include "fixtures.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 using namespace fixtures;
 using namespace std::chrono_literals;
 

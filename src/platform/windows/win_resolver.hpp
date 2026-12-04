@@ -11,9 +11,9 @@
 
 #include "core/dns_message.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 // Returns a synthesized DnsMessage (A, AAAA and CNAME answers) for `name`.
 bool resolve_with_system(const std::string& name, DnsMessage& out, std::string* error);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

@@ -23,7 +23,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 class DnsForwarder {
 public:
@@ -62,4 +62,4 @@ private:
 // SERVFAIL reply for `query` (used when every upstream fails).
 std::vector<std::uint8_t> dns_servfail(const std::vector<std::uint8_t>& query);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

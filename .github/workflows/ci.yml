@@ -29,16 +29,16 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Smoke-test isb-netdiag on a real Windows network stack
+      - name: Smoke-test ipsb-netdiag on a real Windows network stack
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = "build/Release/isb-netdiag.exe"
-          $state = Join-Path $env:RUNNER_TEMP "isb-state.txt"
+          $exe = "build/Release/ipsb-netdiag.exe"
+          $state = Join-Path $env:RUNNER_TEMP "ipsb-state.txt"
           function Run([string[]]$a) {
-            Write-Host "> isb-netdiag $a"
+            Write-Host "> ipsb-netdiag $a"
             & $exe --state $state @a
-            if ($LASTEXITCODE -ne 0) { throw "isb-netdiag $a exited with $LASTEXITCODE" }
+            if ($LASTEXITCODE -ne 0) { throw "ipsb-netdiag $a exited with $LASTEXITCODE" }
           }
           Run @('version')
           Run @('selftest')
@@ -54,7 +54,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $exe = (Resolve-Path "build/Release/ipsb-netdiag.exe").Path
           $out = Join-Path $env:RUNNER_TEMP "dnsmon.txt"
           $p = Start-Process -FilePath $exe -ArgumentList @('dns-monitor', '--seconds', '25', '--raw') `
                  -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow
@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $exe = (Resolve-Path "build/Release/ipsb-netdiag.exe").Path
           $state = Join-Path $env:RUNNER_TEMP "enforce-state.txt"
           & $exe --state $state rule add example.com | Out-Host
           function Probe([string]$url) {
@@ -100,7 +100,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $exe = (Resolve-Path "build/Release/ipsb-netdiag.exe").Path
           $ips = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112','208.67.222.222','208.67.220.220')
           function Attempts([string]$tag) {
             $through = 0
@@ -136,7 +136,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $exe = (Resolve-Path "build/Release/ipsb-netdiag.exe").Path
           $ifIndex = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
           function Req($stream) {
             $b = [Text.Encoding]::ASCII.GetBytes("HEAD / HTTP/1.1`r`nHost: example.com`r`nConnection: keep-alive`r`n`r`n")
@@ -186,7 +186,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $exe = (Resolve-Path "build/Release/ipsb-netdiag.exe").Path
           $state = Join-Path $env:RUNNER_TEMP "proxy-state.txt"
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
           $py = (Get-Command python).Source
@@ -195,7 +195,7 @@ jobs:
           for ($i = 0; $i -lt 60 -and -not (Select-String "$env:RUNNER_TEMP/proxy.log" -Pattern 'listening' -Quiet -EA 0); $i++) { Start-Sleep -Milliseconds 500 }
           function Out([string[]]$a) {
             $o = (& $exe --state $state @a 2>&1 | Out-String)
-            Write-Host "> isb-netdiag $a`n$o"
+            Write-Host "> ipsb-netdiag $a`n$o"
             return $o
           }
           try {
@@ -241,5 +241,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: isb-netdiag-msvc
-          path: build/Release/isb-netdiag.exe
+          name: ipsb-netdiag-msvc
+          path: build/Release/ipsb-netdiag.exe

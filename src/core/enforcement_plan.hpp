@@ -23,7 +23,7 @@
 
 #include "core/policy.hpp"
 
-namespace isb {
+namespace ipsb {
 
 struct BlockEntry {
     IpAddress address;
@@ -80,4 +80,4 @@ struct PlanDiff {
 
 PlanDiff diff_plans(const std::vector<BlockEntry>& installed, const std::vector<BlockEntry>& desired);
 
-}  // namespace isb
+}  // namespace ipsb

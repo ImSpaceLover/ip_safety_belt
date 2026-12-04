@@ -2,7 +2,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -57,4 +57,4 @@ bool install_nrpt_rules(const RuleSet& rules, std::string* error) {
 
 bool remove_nrpt_rules(std::string* error) { return run_powershell(std::string(kRemoveCommand) + "Clear-DnsClientCache", error); }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

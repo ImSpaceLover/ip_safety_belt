@@ -6,7 +6,7 @@
 
 #include "core/proxy.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 // The current user's system proxy (Settings > Network > Proxy). Read with
 // WinHttpGetIEProxyConfigForCurrentUser, with the Internet Settings registry
@@ -21,4 +21,4 @@ std::optional<ProxyListener> find_proxy_listener(const ProxyServer& server);
 // Detects and assesses the system proxy in one step.
 ProxyAssessment detect_proxy(const std::vector<TrustedProxy>& trusted);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

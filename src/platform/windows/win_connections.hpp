@@ -21,7 +21,7 @@
 #include "core/enforcement_plan.hpp"
 #include "core/network.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 struct OpenConnection {
     IpAddress local;
@@ -43,4 +43,4 @@ struct CutReport {
 CutReport cut_disallowed_connections(const std::vector<BlockEntry>& entries, const std::vector<std::uint64_t>& keep_luids,
                                      const NetworkSnapshot& snapshot);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

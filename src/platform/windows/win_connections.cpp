@@ -7,7 +7,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -97,4 +97,4 @@ CutReport cut_disallowed_connections(const std::vector<BlockEntry>& entries, con
     return report;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

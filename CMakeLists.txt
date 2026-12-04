@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(ISB_BUILD_TESTS "Build unit tests" ON)
+option(IPSB_BUILD_TESTS "Build unit tests" ON)
 
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8 /EHsc)
@@ -17,7 +17,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Portable core: policy engine, DNS attribution, rules, trust, state.
 # ---------------------------------------------------------------------------
-add_library(isb_core STATIC
+add_library(ipsb_core STATIC
   src/core/ip_address.cpp
   src/core/domain.cpp
   src/core/dns_message.cpp
@@ -33,14 +33,14 @@ add_library(isb_core STATIC
   src/core/enforcement_plan.cpp
     src/core/proxy.cpp
 )
-target_include_directories(isb_core PUBLIC src)
-target_compile_definitions(isb_core PUBLIC ISB_VERSION="${PROJECT_VERSION}" ISB_VERSION_W=L"${PROJECT_VERSION}")
+target_include_directories(ipsb_core PUBLIC src)
+target_compile_definitions(ipsb_core PUBLIC IPSB_VERSION="${PROJECT_VERSION}" IPSB_VERSION_W=L"${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------------------
 # Windows phase 1: interface discovery, route monitoring, public IP, CLI.
 # ---------------------------------------------------------------------------
 if(WIN32)
-  add_library(isb_platform_win STATIC
+  add_library(ipsb_platform_win STATIC
     src/platform/windows/win_util.cpp
     src/platform/windows/win_interfaces.cpp
     src/platform/windows/win_routes.cpp
@@ -54,21 +54,21 @@ if(WIN32)
     src/platform/windows/win_nrpt.cpp
     src/platform/windows/win_proxy.cpp
   )
-  target_link_libraries(isb_platform_win PUBLIC isb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32)
-  target_compile_definitions(isb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
+  target_link_libraries(ipsb_platform_win PUBLIC ipsb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32)
+  target_compile_definitions(ipsb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
                                                      WIN32_LEAN_AND_MEAN NOMINMAX)
 
-  add_executable(isb-netdiag src/tools/netdiag.cpp)
-  target_link_libraries(isb-netdiag PRIVATE isb_platform_win)
+  add_executable(ipsb-netdiag src/tools/netdiag.cpp)
+  target_link_libraries(ipsb-netdiag PRIVATE ipsb_platform_win)
   if(MINGW)
-    target_link_options(isb-netdiag PRIVATE -static -municode)
+    target_link_options(ipsb-netdiag PRIVATE -static -municode)
   endif()
-  install(TARGETS isb-netdiag RUNTIME DESTINATION bin)
+  install(TARGETS ipsb-netdiag RUNTIME DESTINATION bin)
 endif()
 
-if(ISB_BUILD_TESTS)
+if(IPSB_BUILD_TESTS)
   enable_testing()
-  add_executable(isb_tests
+  add_executable(ipsb_tests
     tests/test_main.cpp
     tests/test_ip_address.cpp
     tests/test_domain.cpp
@@ -82,9 +82,9 @@ if(ISB_BUILD_TESTS)
     tests/test_enforcement_plan.cpp
     tests/test_proxy.cpp
   )
-  target_link_libraries(isb_tests PRIVATE isb_core)
+  target_link_libraries(ipsb_tests PRIVATE ipsb_core)
   if(MINGW)
-    target_link_options(isb_tests PRIVATE -static)
+    target_link_options(ipsb_tests PRIVATE -static)
   endif()
-  add_test(NAME isb_tests COMMAND isb_tests)
+  add_test(NAME ipsb_tests COMMAND ipsb_tests)
 endif()

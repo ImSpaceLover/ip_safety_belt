@@ -1,6 +1,6 @@
 #include "core/event_log.hpp"
 
-namespace isb {
+namespace ipsb {
 
 const char* to_string(EventCategory c) {
     switch (c) {
@@ -51,4 +51,4 @@ void EventLog::clear() {
     last_seen_.clear();
 }
 
-}  // namespace isb
+}  // namespace ipsb

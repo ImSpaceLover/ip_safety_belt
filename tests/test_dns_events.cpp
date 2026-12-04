@@ -2,7 +2,7 @@
 #include "core/dns_client_events.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 using namespace std::chrono_literals;
 
 TEST(dns_client_event_with_cname_chain) {

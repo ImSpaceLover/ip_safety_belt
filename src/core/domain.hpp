@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace isb {
+namespace ipsb {
 
 enum class MatchMode {
     Exact,              // only the configured name itself
@@ -38,4 +38,4 @@ bool domain_matches(std::string_view rule_domain, MatchMode mode, std::string_vi
 // Human-readable description of exactly which names a rule covers.
 std::string describe_coverage(std::string_view rule_domain, MatchMode mode);
 
-}  // namespace isb
+}  // namespace ipsb

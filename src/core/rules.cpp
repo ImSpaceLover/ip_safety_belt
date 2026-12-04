@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace isb {
+namespace ipsb {
 
 std::int64_t RuleSet::add(DomainRule rule) {
     for (const auto& r : rules_)
@@ -79,4 +79,4 @@ std::vector<IspAddressMismatch> find_isp_address_mismatches(const RuleSet& rules
     return out;
 }
 
-}  // namespace isb
+}  // namespace ipsb

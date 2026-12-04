@@ -6,7 +6,7 @@
 
 #include "core/network.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 // Enumerates adapters with GetAdaptersAddresses and marks which interfaces
 // carry an IPv4/IPv6 default route (GetIpForwardTable2).
@@ -17,4 +17,4 @@ bool capture_network_snapshot(NetworkSnapshot& out, std::string* error);
 // to the VPN server, i.e. outer tunnel endpoints. Shown as suggestions only.
 std::vector<IpAddress> tunnel_endpoint_candidates(const NetworkSnapshot& snapshot);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <map>
 
-namespace isb {
+namespace ipsb {
 
 EnforcementPlan build_enforcement_plan(const PolicyInputs& in, const std::vector<std::uint64_t>* permitted_override) {
     EnforcementPlan plan;
@@ -59,9 +59,9 @@ PlanDiff diff_plans(const std::vector<BlockEntry>& installed, const std::vector<
     return d;
 }
 
-}  // namespace isb
+}  // namespace ipsb
 
-namespace isb {
+namespace ipsb {
 
 void TrustStabilizer::update(const NetworkSnapshot& snapshot, const TrustStore& trust, TimePoint now) {
     std::map<std::uint64_t, TimePoint> next;
@@ -95,4 +95,4 @@ std::optional<TimePoint> TrustStabilizer::next_change(TimePoint now) const {
     return best;
 }
 
-}  // namespace isb
+}  // namespace ipsb

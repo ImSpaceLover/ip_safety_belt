@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace isb {
+namespace ipsb {
 
 enum class AddressFamily : std::uint8_t { V4, V6 };
 
@@ -67,9 +67,9 @@ private:
     std::array<std::uint8_t, 16> bytes_{};  // IPv4 uses the first four bytes
 };
 
-}  // namespace isb
+}  // namespace ipsb
 
 template <>
-struct std::hash<isb::IpAddress> {
-    std::size_t operator()(const isb::IpAddress& a) const noexcept { return a.hash(); }
+struct std::hash<ipsb::IpAddress> {
+    std::size_t operator()(const ipsb::IpAddress& a) const noexcept { return a.hash(); }
 };

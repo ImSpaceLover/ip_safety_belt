@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace isb {
+namespace ipsb {
 
 const char* to_string(InterfaceMedium m) {
     switch (m) {
@@ -312,4 +312,4 @@ ConnectionSummary summarize_connection(const NetworkSnapshot& snapshot, const Tr
     return s;
 }
 
-}  // namespace isb
+}  // namespace ipsb

@@ -19,7 +19,7 @@
 
 #include "core/dns_message.hpp"
 
-namespace isb {
+namespace ipsb {
 
 // Returns a synthesized DNS response, or nullopt when the query failed,
 // the name is invalid, or the results contain no address.
@@ -27,4 +27,4 @@ std::optional<DnsMessage> dns_message_from_client_event(std::string_view query_n
                                                         std::string_view query_results,
                                                         std::chrono::seconds assumed_ttl);
 
-}  // namespace isb
+}  // namespace ipsb

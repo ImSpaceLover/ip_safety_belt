@@ -2,7 +2,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -84,4 +84,4 @@ std::uint64_t NetworkMonitor::wait(std::chrono::milliseconds timeout) {
     return n;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

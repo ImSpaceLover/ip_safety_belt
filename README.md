@@ -7,7 +7,7 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 0.1.1, command-line tool.** `isb-netdiag enforce` blocks
+> **Status: 0.1.1, command-line tool.** `ipsb-netdiag enforce` blocks
 > configured domains outside trusted VPN interfaces using Windows Filtering
 > Platform (WFP) filters. A DNS gate makes sure no new address gets through
 > before it is blocked, and open connections are cut when the trusted VPN goes
@@ -38,25 +38,25 @@ The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHIT
 | TLS ClientHello parser (SNI, ALPN, ECH detection) | ✅ unit-tested. Live capture is not wired up yet. |
 | Windows service, persistent filters, SQLite, UI, tray | ⏳ Phases 4–5 |
 
-## `isb-netdiag` (Phase 1 prototype CLI)
+## `ipsb-netdiag` (Phase 1 prototype CLI)
 
-Download `isb-netdiag.exe` from the release. It is a self-contained 64-bit
+Download `ipsb-netdiag.exe` from the release. It is a self-contained 64-bit
 Windows 10/11 binary. Run it from a terminal:
 
 ```
-isb-netdiag interfaces                 # adapters with GUID, type, state, trust, default routes
-isb-netdiag status                     # Direct / Trusted VPN active / Untrusted VPN / Route unknown ...
-isb-netdiag public-ip                  # public IPv4 + IPv6 over HTTPS, and which path the check used
-isb-netdiag trust {GUID}               # mark your VPN adapter as trusted (GUID from `interfaces`)
-isb-netdiag proxy                      # VPN client in proxy mode? shows the system proxy and its program
-isb-netdiag trust-proxy                # trust the program serving the system proxy
-isb-netdiag rule add example.com --use-current-ip
-isb-netdiag check example.com          # dry run: what would happen to each resolved address
-isb-netdiag route example.com          # which interface the OS would route it over
-isb-netdiag watch                      # live: interface/route changes, decisions, public IP every 60 s
-isb-netdiag filtering off              # global off switch
-isb-netdiag dns-monitor                # (admin) watch every system DNS resolution live
-isb-netdiag enforce                    # (admin) BLOCK configured domains outside trusted VPNs until Ctrl+C
+ipsb-netdiag interfaces                 # adapters with GUID, type, state, trust, default routes
+ipsb-netdiag status                     # Direct / Trusted VPN active / Untrusted VPN / Route unknown ...
+ipsb-netdiag public-ip                  # public IPv4 + IPv6 over HTTPS, and which path the check used
+ipsb-netdiag trust {GUID}               # mark your VPN adapter as trusted (GUID from `interfaces`)
+ipsb-netdiag proxy                      # VPN client in proxy mode? shows the system proxy and its program
+ipsb-netdiag trust-proxy                # trust the program serving the system proxy
+ipsb-netdiag rule add example.com --use-current-ip
+ipsb-netdiag check example.com          # dry run: what would happen to each resolved address
+ipsb-netdiag route example.com          # which interface the OS would route it over
+ipsb-netdiag watch                      # live: interface/route changes, decisions, public IP every 60 s
+ipsb-netdiag filtering off              # global off switch
+ipsb-netdiag dns-monitor                # (admin) watch every system DNS resolution live
+ipsb-netdiag enforce                    # (admin) BLOCK configured domains outside trusted VPNs until Ctrl+C
 ```
 
 State is stored in `%ProgramData%\IpSafetyBelt\state.txt`. You can choose a
@@ -64,10 +64,10 @@ different file with `--state <file>`.
 
 A typical experiment for the Phase 1 checks in spec §8.3:
 
-1. Run `isb-netdiag interfaces` and find your VPN adapter's GUID.
-2. Run `isb-netdiag trust {that GUID}`.
-3. Run `isb-netdiag rule add example.com --use-current-ip`.
-4. Run `isb-netdiag watch`, then connect and disconnect the VPN. Each address
+1. Run `ipsb-netdiag interfaces` and find your VPN adapter's GUID.
+2. Run `ipsb-netdiag trust {that GUID}`.
+3. Run `ipsb-netdiag rule add example.com --use-current-ip`.
+4. Run `ipsb-netdiag watch`, then connect and disconnect the VPN. Each address
    of `example.com` should move between `block (direct-route)`,
    `block (trust-pending)` and `allow (trusted-route)`.
 5. Try split tunnelling, a second untrusted VPN, IPv6-only and Wi-Fi to
@@ -77,8 +77,8 @@ A typical experiment for the Phase 1 checks in spec §8.3:
 
 Some VPN clients, such as Xray or sing-box based apps, offer a *proxy mode*.
 In that mode they don't create a network adapter. They run a local proxy and
-point the Windows system proxy at it. Run `isb-netdiag proxy` to see it, then
-`isb-netdiag trust-proxy` to trust the program behind it.
+point the Windows system proxy at it. Run `ipsb-netdiag proxy` to see it, then
+`ipsb-netdiag trust-proxy` to trust the program behind it.
 
 - **Apps that use the system proxy:** most browsers do. Their connections go
   to the local proxy and are never blocked.
@@ -128,7 +128,7 @@ cmake --build build-win
 ```
 
 CI builds and tests on Linux (with ASan and UBSan) and on Windows (MSVC). On
-Windows it also smoke-tests `isb-netdiag` against a real network stack.
+Windows it also smoke-tests `ipsb-netdiag` against a real network stack.
 
 ## Layout
 

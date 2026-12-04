@@ -22,7 +22,7 @@
 #include "core/dns_message.hpp"
 #include "core/ip_address.hpp"
 
-namespace isb {
+namespace ipsb {
 
 using Clock = std::chrono::steady_clock;
 using TimePoint = Clock::time_point;
@@ -91,4 +91,4 @@ private:
     std::unordered_map<IpAddress, std::map<std::string, ChainEntry>> by_address_;  // root -> chain
 };
 
-}  // namespace isb
+}  // namespace ipsb

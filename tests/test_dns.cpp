@@ -2,7 +2,7 @@
 #include "core/dns_message.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 using namespace std::chrono_literals;
 
 static IpAddress ip(const char* s) { return *IpAddress::parse(s); }

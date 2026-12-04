@@ -8,7 +8,7 @@
 #include <mutex>
 #include <string>
 
-namespace isb::win {
+namespace ipsb::win {
 
 // Subscribes to NotifyRouteChange2, NotifyIpInterfaceChange and
 // NotifyUnicastIpAddressChange. The OS invokes the callbacks on its own
@@ -42,4 +42,4 @@ private:
     bool woken_ = false;
 };
 
-}  // namespace isb::win
+}  // namespace ipsb::win

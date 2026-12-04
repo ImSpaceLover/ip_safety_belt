@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace isb {
+namespace ipsb {
 
 struct ClientHelloInfo {
     std::optional<std::string> sni;  // normalized host name, if present and valid
@@ -35,4 +35,4 @@ ClientHelloResult parse_client_hello(const std::uint8_t* data, std::size_t size,
 std::vector<std::uint8_t> build_client_hello(const std::string& sni, bool with_ech,
                                              const std::vector<std::string>& alpn = {});
 
-}  // namespace isb
+}  // namespace ipsb

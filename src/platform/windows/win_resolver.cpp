@@ -8,7 +8,7 @@
 
 #include <windns.h>
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -64,4 +64,4 @@ bool resolve_with_system(const std::string& name, DnsMessage& out, std::string* 
     return !out.answers.empty();
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

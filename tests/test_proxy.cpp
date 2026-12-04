@@ -2,7 +2,7 @@
 #include "core/state_store.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 TEST(proxy_parse_single_and_per_scheme) {
     auto a = parse_proxy_servers("127.0.0.1:10809");
@@ -90,4 +90,11 @@ TEST(proxy_state_roundtrip) {
     CHECK_EQ(back.proxies.size(), 1u);
     CHECK_EQ(back.proxies[0].program, "C:\\Program Files\\Happ\\core\\xray.exe");
     CHECK_EQ(back.proxies[0].created_unix, 5);
+}
+
+TEST(state_accepts_pre_rename_header) {
+    std::string warnings;
+    auto st = parse_state("isb-state 1\nrule id=1 domain=example.com match=subdomains enabled=1\n", &warnings);
+    CHECK_EQ(warnings, "");
+    CHECK_EQ(st.rules.all().size(), 1u);
 }

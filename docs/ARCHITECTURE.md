@@ -104,7 +104,7 @@ reported but never written back automatically (§4.4).
   connect-authorization time, the actual egress interface is known (§7.4 step
   5) and outer tunnel packets, which belong to the VPN client's own socket,
   are evaluated separately from the inner flows.
-* **Measure before committing (§8.3):** run the `isb-netdiag watch` matrix
+* **Measure before committing (§8.3):** run the `ipsb-netdiag watch` matrix
   against WireGuard, OpenVPN (TAP/DCO), IKEv2 and a split-tunnel corporate
   VPN.
 

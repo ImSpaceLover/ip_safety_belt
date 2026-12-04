@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace isb {
+namespace ipsb {
 
 enum class EventCategory { PublicIp, Interface, TrustedVpn, Route, Rule, Connection, Uncertainty, Service };
 const char* to_string(EventCategory c);
@@ -47,4 +47,4 @@ private:
     std::map<std::string, std::int64_t> last_seen_;
 };
 
-}  // namespace isb
+}  // namespace ipsb

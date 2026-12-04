@@ -20,7 +20,7 @@
 
 #include "core/enforcement_plan.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 class WfpEnforcer {
 public:
@@ -55,4 +55,4 @@ private:
 // Returns an empty string on success, otherwise a description of mismatches.
 std::string wfp_constants_selftest();
 
-}  // namespace isb::win
+}  // namespace ipsb::win

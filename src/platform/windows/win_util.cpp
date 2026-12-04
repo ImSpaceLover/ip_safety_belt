@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace isb::win {
+namespace ipsb::win {
 
 std::string to_utf8(std::wstring_view w) {
     if (w.empty()) return {};
@@ -83,4 +83,4 @@ std::string format_mac(const unsigned char* bytes, unsigned long length) {
     return out;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

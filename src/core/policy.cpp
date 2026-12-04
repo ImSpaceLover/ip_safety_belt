@@ -4,7 +4,7 @@
 
 #include "core/domain.hpp"
 
-namespace isb {
+namespace ipsb {
 
 const char* to_string(AttributionKind k) {
     switch (k) {
@@ -220,4 +220,4 @@ Decision decide(const FlowContext& flow, const PolicyInputs& in) {
     return d;
 }
 
-}  // namespace isb
+}  // namespace ipsb

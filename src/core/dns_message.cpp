@@ -2,7 +2,7 @@
 
 #include "core/domain.hpp"
 
-namespace isb {
+namespace ipsb {
 
 namespace {
 
@@ -214,4 +214,4 @@ std::vector<std::uint8_t> build_dns_response(std::uint16_t id, const std::string
     return out;
 }
 
-}  // namespace isb
+}  // namespace ipsb

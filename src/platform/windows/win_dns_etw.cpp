@@ -10,7 +10,7 @@
 #include <evntrace.h>
 #include <tdh.h>
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -153,4 +153,4 @@ void DnsEtwMonitor::stop() {
     running_ = false;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

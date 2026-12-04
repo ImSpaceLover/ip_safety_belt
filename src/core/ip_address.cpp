@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace isb {
+namespace ipsb {
 
 const char* to_string(AddressFamily family) {
     return family == AddressFamily::V4 ? "IPv4" : "IPv6";
@@ -258,4 +258,4 @@ std::size_t IpAddress::hash() const {
     return h;
 }
 
-}  // namespace isb
+}  // namespace ipsb

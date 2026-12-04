@@ -7,7 +7,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 struct RouteLookup {
     std::optional<std::uint64_t> interface_luid;
@@ -24,4 +24,4 @@ RouteLookup lookup_route(const IpAddress& destination);
 // Probe destinations used to find the default-route egress per family.
 IpAddress default_probe(AddressFamily family);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

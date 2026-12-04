@@ -10,7 +10,7 @@
 #include "core/domain.hpp"
 #include "core/ip_address.hpp"
 
-namespace isb {
+namespace ipsb {
 
 struct DomainRule {
     std::int64_t id = 0;
@@ -65,4 +65,4 @@ std::vector<IspAddressMismatch> find_isp_address_mismatches(const RuleSet& rules
                                                             const std::optional<IpAddress>& direct_ipv4,
                                                             const std::optional<IpAddress>& direct_ipv6);
 
-}  // namespace isb
+}  // namespace ipsb

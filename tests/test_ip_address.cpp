@@ -1,7 +1,7 @@
 #include "core/ip_address.hpp"
 #include "test_framework.hpp"
 
-using isb::IpAddress;
+using ipsb::IpAddress;
 
 static std::string roundtrip(const char* s) {
     auto a = IpAddress::parse(s);

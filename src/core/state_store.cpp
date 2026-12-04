@@ -5,11 +5,11 @@
 #include <map>
 #include <sstream>
 
-namespace isb {
+namespace ipsb {
 
 namespace {
 
-constexpr const char* kHeader = "isb-state 1";
+constexpr const char* kHeader = "ipsb-state 1";
 
 std::string encode(std::string_view s) {
     std::string out;
@@ -114,7 +114,7 @@ AppState parse_state(std::string_view text, std::string* warnings) {
         ++line_no;
         if (line.empty() || line.front() == '#') continue;
         if (line_no == 1) {
-            if (line != kHeader) warn("unexpected header; attempting to read anyway");
+            if (line != kHeader && line != "isb-state 1" /* before the ipsb rename */) warn("unexpected header; attempting to read anyway");
             continue;
         }
         std::string_view kind = line.substr(0, line.find(' '));
@@ -175,4 +175,4 @@ AppState parse_state(std::string_view text, std::string* warnings) {
     return state;
 }
 
-}  // namespace isb
+}  // namespace ipsb

@@ -12,7 +12,7 @@
 #include "core/proxy.hpp"
 #include "core/rules.hpp"
 
-namespace isb {
+namespace ipsb {
 
 struct AppState {
     RuleSet rules;
@@ -27,4 +27,4 @@ std::string serialize_state(const AppState& state);
 // for forward compatibility; malformed records are skipped and reported.
 AppState parse_state(std::string_view text, std::string* warnings = nullptr);
 
-}  // namespace isb
+}  // namespace ipsb

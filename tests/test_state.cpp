@@ -3,7 +3,7 @@
 #include "fixtures.hpp"
 #include "test_framework.hpp"
 
-using namespace isb;
+using namespace ipsb;
 
 TEST(state_roundtrip) {
     AppState s;
@@ -51,7 +51,7 @@ TEST(state_roundtrip) {
 
 TEST(state_parser_skips_bad_records) {
     std::string warnings;
-    auto s = parse_state("isb-state 1\nrule id=1 domain=bad..domain\ninterface guid=nope\nrule id=2 domain=ok.com\n"
+    auto s = parse_state("ipsb-state 1\nrule id=1 domain=bad..domain\ninterface guid=nope\nrule id=2 domain=ok.com\n"
                          "garbage line\n",
                          &warnings);
     CHECK_EQ(s.rules.all().size(), 1u);

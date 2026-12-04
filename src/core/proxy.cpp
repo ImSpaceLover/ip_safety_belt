@@ -6,7 +6,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb {
+namespace ipsb {
 
 namespace {
 
@@ -214,4 +214,4 @@ ProxyAssessment assess_proxy(const SystemProxyConfig& config, const std::optiona
     return a;
 }
 
-}  // namespace isb
+}  // namespace ipsb

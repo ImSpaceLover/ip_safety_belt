@@ -5,7 +5,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -225,4 +225,4 @@ void DnsForwarder::stop() {
     for (int i = 0; i < 100 && g_active_workers > 0; ++i) Sleep(50);  // let in-flight replies finish
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

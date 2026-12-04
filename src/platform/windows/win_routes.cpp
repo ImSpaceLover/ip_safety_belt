@@ -2,7 +2,7 @@
 
 #include "platform/windows/win_util.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 RouteLookup lookup_route(const IpAddress& destination) {
     RouteLookup r;
@@ -26,4 +26,4 @@ IpAddress default_probe(AddressFamily family) {
     return family == AddressFamily::V4 ? *IpAddress::parse("8.8.8.8") : *IpAddress::parse("2001:4860:4860::8888");
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

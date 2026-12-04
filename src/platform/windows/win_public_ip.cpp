@@ -7,7 +7,7 @@
 
 #include <winhttp.h>
 
-namespace isb::win {
+namespace ipsb::win {
 
 namespace {
 
@@ -85,9 +85,9 @@ PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms, const s
 
     std::wstring proxy = to_wide(via_proxy);
     Handle session(via_proxy.empty()
-                       ? WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+                       ? WinHttpOpen(L"IpSafetyBelt/" IPSB_VERSION_W, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0)
-                       : WinHttpOpen(L"IpSafetyBelt/" ISB_VERSION_W, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(),
+                       : WinHttpOpen(L"IpSafetyBelt/" IPSB_VERSION_W, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(),
                                      WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) {
         out.observation.error = "WinHttpOpen: " + error_message(GetLastError());
@@ -117,4 +117,4 @@ PublicIpFetch fetch_public_ip(AddressFamily family, unsigned timeout_ms, const s
     return out;
 }
 
-}  // namespace isb::win
+}  // namespace ipsb::win

@@ -19,7 +19,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb::win {
+namespace ipsb::win {
 
 std::string to_utf8(std::wstring_view w);
 std::wstring to_wide(std::string_view s);
@@ -31,4 +31,4 @@ SOCKADDR_INET to_sockaddr_inet(const IpAddress& a);
 
 std::string format_mac(const unsigned char* bytes, unsigned long length);
 
-}  // namespace isb::win
+}  // namespace ipsb::win

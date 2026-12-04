@@ -13,7 +13,7 @@
 
 #include "core/ip_address.hpp"
 
-namespace isb {
+namespace ipsb {
 
 namespace dns_type {
 inline constexpr std::uint16_t A = 1;
@@ -57,4 +57,4 @@ struct DnsAnswerSpec {
 std::vector<std::uint8_t> build_dns_response(std::uint16_t id, const std::string& qname, std::uint16_t qtype,
                                              const std::vector<DnsAnswerSpec>& answers);
 
-}  // namespace isb
+}  // namespace ipsb

@@ -25,7 +25,7 @@
 #include <string_view>
 #include <vector>
 
-namespace isb {
+namespace ipsb {
 
 struct ProxyServer {
     std::string scheme;  // "" = all protocols, otherwise "http", "https", "socks", "ftp"
@@ -98,4 +98,4 @@ struct ProxyListener {
 ProxyAssessment assess_proxy(const SystemProxyConfig& config, const std::optional<ProxyListener>& listener,
                              const std::vector<TrustedProxy>& trusted);
 
-}  // namespace isb
+}  // namespace ipsb
