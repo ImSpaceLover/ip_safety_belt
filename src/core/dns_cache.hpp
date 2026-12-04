@@ -63,6 +63,9 @@ public:
     // Addresses currently known for `name` (as root or anywhere in a chain).
     std::vector<IpAddress> addresses_for(std::string_view name, TimePoint now) const;
 
+    // Every address with at least one live chain.
+    std::vector<IpAddress> known_addresses(TimePoint now) const;
+
     void expire(TimePoint now);
     void clear();
     std::size_t address_count() const { return by_address_.size(); }

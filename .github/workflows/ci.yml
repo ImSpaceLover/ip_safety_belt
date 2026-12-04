@@ -41,6 +41,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "isb-netdiag $a exited with $LASTEXITCODE" }
           }
           Run @('version')
+          Run @('selftest')
           Run @('interfaces')
           Run @('status')
           Run @('route', 'github.com', '1.1.1.1')
@@ -49,6 +50,64 @@ jobs:
           Run @('rule', 'list')
           Run @('check', 'example.com', 'github.com')
           Get-Content $state
+      - name: Phase 2 - passive DNS through the DNS Client ETW provider
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $out = Join-Path $env:RUNNER_TEMP "dnsmon.txt"
+          $p = Start-Process -FilePath $exe -ArgumentList @('dns-monitor', '--seconds', '25', '--raw') `
+                 -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 6
+          Clear-DnsClientCache
+          Resolve-DnsName www.wikipedia.org -Type A | Out-Null
+          curl.exe -s -o NUL https://www.bing.com
+          Resolve-DnsName www.microsoft.com | Out-Null
+          $p | Wait-Process -Timeout 60
+          Get-Content $out; Get-Content "$out.err"
+          if (-not (Select-String -Path $out -Pattern 'wikipedia')) { throw "ETW did not report the wikipedia resolution" }
+          if (-not (Select-String -Path $out -Pattern 'bing')) { throw "ETW did not report curl's resolution" }
+
+      - name: Phase 3 - WFP enforcement end to end
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "build/Release/isb-netdiag.exe").Path
+          $state = Join-Path $env:RUNNER_TEMP "enforce-state.txt"
+          & $exe --state $state rule add example.com | Out-Host
+          function Probe([string]$url) {
+            curl.exe -s -o NUL --max-time 10 -w "%{http_code}" $url | Out-Null
+            return $LASTEXITCODE
+          }
+          if ((Probe 'https://example.com') -ne 0) { throw "baseline: example.com should be reachable" }
+
+          $out = Join-Path $env:RUNNER_TEMP "enforce.txt"
+          $p = Start-Process -FilePath $exe -ArgumentList @('--state', $state, 'enforce', '--seconds', '120') `
+                 -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow
+          $ready = $false
+          for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+            Start-Sleep -Milliseconds 500
+            $ready = (Test-Path $out) -and (Select-String -Path $out -Pattern 'Enforcing:' -Quiet)
+          }
+          Get-Content $out
+          if (-not $ready) { Get-Content "$out.err"; throw "enforce did not start" }
+
+          $blocked = Probe 'https://example.com'
+          $other = Probe 'https://github.com'
+          Write-Host "example.com curl exit code while enforcing: $blocked (0 = connected)"
+          Write-Host "github.com  curl exit code while enforcing: $other"
+          Get-Content $out
+
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 3
+          $after = Probe 'https://example.com'
+          Write-Host "example.com curl exit code after enforce was killed: $after"
+
+          if ($blocked -eq 0) { throw "example.com was NOT blocked over the direct route" }
+          if ($other -ne 0) { throw "unconfigured github.com was affected" }
+          if ($after -ne 0) { throw "connectivity was not restored after the process exited" }
+          Write-Host "PASS: configured domain blocked, unconfigured untouched, recovery on exit"
+
       - uses: actions/upload-artifact@v4
         with:
           name: isb-netdiag-msvc

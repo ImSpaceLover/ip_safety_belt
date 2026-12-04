@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ip_safety_belt VERSION 0.0.1 LANGUAGES CXX)
+project(ip_safety_belt VERSION 0.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,9 @@ add_library(isb_core STATIC
   src/core/public_ip.cpp
   src/core/event_log.cpp
   src/core/state_store.cpp
+  src/core/tls_client_hello.cpp
+  src/core/dns_client_events.cpp
+  src/core/enforcement_plan.cpp
 )
 target_include_directories(isb_core PUBLIC src)
 target_compile_definitions(isb_core PUBLIC ISB_VERSION="${PROJECT_VERSION}" ISB_VERSION_W=L"${PROJECT_VERSION}")
@@ -43,8 +46,10 @@ if(WIN32)
     src/platform/windows/win_net_monitor.cpp
     src/platform/windows/win_public_ip.cpp
     src/platform/windows/win_resolver.cpp
+    src/platform/windows/win_dns_etw.cpp
+    src/platform/windows/win_wfp.cpp
   )
-  target_link_libraries(isb_platform_win PUBLIC isb_core iphlpapi ws2_32 winhttp dnsapi)
+  target_link_libraries(isb_platform_win PUBLIC isb_core iphlpapi ws2_32 winhttp dnsapi fwpuclnt tdh advapi32)
   target_compile_definitions(isb_platform_win PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE
                                                      WIN32_LEAN_AND_MEAN NOMINMAX)
 
@@ -67,6 +72,9 @@ if(ISB_BUILD_TESTS)
     tests/test_policy.cpp
     tests/test_public_ip.cpp
     tests/test_state.cpp
+    tests/test_tls.cpp
+    tests/test_dns_events.cpp
+    tests/test_enforcement_plan.cpp
   )
   target_link_libraries(isb_tests PRIVATE isb_core)
   if(MINGW)

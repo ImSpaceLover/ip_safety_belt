@@ -114,6 +114,20 @@ std::vector<IpAddress> DnsAttributionCache::addresses_for(std::string_view name,
     return out;
 }
 
+std::vector<IpAddress> DnsAttributionCache::known_addresses(TimePoint now) const {
+    std::vector<IpAddress> out;
+    for (const auto& [address, chains] : by_address_) {
+        for (const auto& [root, entry] : chains) {
+            if (alive(entry.expires, now)) {
+                out.push_back(address);
+                break;
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 void DnsAttributionCache::expire(TimePoint now) {
     for (auto it = cnames_.begin(); it != cnames_.end();) {
         if (!alive(it->second.expires, now)) it = cnames_.erase(it);
