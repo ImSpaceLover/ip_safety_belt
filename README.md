@@ -7,13 +7,13 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 2.1.0.** IP Safety Belt runs as a Windows service from boot and
+> **Status: 2.2.0.** IP Safety Belt runs as a Windows service from boot and
 > has a tray icon and a settings window. It also includes the `ipsb-netdiag`
 > command-line tool.
 
 ## Install
 
-1. Download `ipsb-2.1.0-setup.exe` from the release. The zip contains the
+1. Download `ipsb-2.2.0-setup.exe` from the release. The zip contains the
    same `ipsb.exe` plus the `ipsb-netdiag.exe` command-line tool.
 2. Double-click it and approve the administrator prompt.
 
@@ -68,7 +68,7 @@ status:
 | Shield with an amber badge | Paused. Nothing is blocked. |
 | Grey shield | Not protected. The service is stopped or not installed. |
 
-## What is in 2.1.0
+## What is in 2.2.0
 
 | Area | Status |
 | --- | --- |
