@@ -344,6 +344,13 @@ jobs:
           $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--start-service', '--quiet' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "--start-service exited with $($p.ExitCode)" }
           WaitFor { (Probe 'https://example.com') -ne 0 } 30 "blocking after --start-service"
+          # Upgrade over an installed copy keeps "Start with Windows" off.
+          $p = Start-Process $setup -ArgumentList '--install', '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "reinstall exited with $($p.ExitCode)" }
+          if ((Get-Service ipsb).StartType -ne 'Manual') { throw "upgrade turned Start with Windows back on" }
+          if ((Get-ItemProperty $run).'IP Safety Belt') { throw "upgrade re-registered the tray" }
+          WaitFor { (Probe 'https://example.com') -ne 0 } 30 "blocking after reinstall"
+          if (-not (Test-Path "$data\state.txt")) { throw "reinstall lost the settings" }
           $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--autostart', 'on', '--quiet' -Wait -PassThru
           if ((Get-Service ipsb).StartType -ne 'Automatic') { throw "service not set back to automatic" }
           if (-not (Get-ItemProperty $run).'IP Safety Belt') { throw "tray not registered again" }
@@ -356,6 +363,9 @@ jobs:
           if (Get-Service ipsb -EA 0) { throw "service still registered" }
           WaitFor { -not (Test-Path "$dir\ipsb.exe") } 20 "installed files removed"
           if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\IpSafetyBelt') { throw "uninstall entry left behind" }
+          if (Test-Path $data) { throw "data folder left behind by --purge" }
+          WaitFor { -not (Test-Path $dir) } 20 "install folder removed"
+          if ((Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -EA 0).'IP Safety Belt') { throw "tray sign-in entry left behind" }
           WaitFor { (Probe 'https://example.com') -eq 0 } 20 "example.com reachable after uninstall"
           Write-Host "uninstall ok"
 

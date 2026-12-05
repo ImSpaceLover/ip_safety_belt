@@ -412,6 +412,7 @@ enum : int {
     IDC_STRICT,
     IDC_EVENTS,
     IDC_AUTOSTART,
+    IDC_UNINSTALL,
 };
 
 enum class Kind { Primary, Secondary, Danger, Toggle };
@@ -492,7 +493,7 @@ private:
     bool tracking_ = false;
 
     RECT nav_[4]{}, lang_btn_{}, hero_{}, details_{}, input_card_{}, rules_card_{}, ifaces_card_{}, proxy_card_{},
-        strict_card_{}, autostart_card_{}, events_card_{}, locked_{}, field_{};
+        strict_card_{}, autostart_card_{}, uninstall_card_{}, events_card_{}, locked_{}, field_{};
     int subtitle_h_ = 0;
 
     app::Context ctx_;
@@ -532,7 +533,7 @@ bool MainWindow::create() {
     RECT work{0, 0, 1920, 1080};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     int width = std::min(s(1000), static_cast<int>(work.right - work.left));
-    int height = std::min(s(680), static_cast<int>(work.bottom - work.top));
+    int height = std::min(s(780), static_cast<int>(work.bottom - work.top));
     std::wstring title = std::wstring(kProductName) + (editable_ ? L" (admin)" : L"");
     hwnd_ = CreateWindowExW(0, kMainClass, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
                             CW_USEDEFAULT, width, height, nullptr, nullptr, GetModuleHandleW(nullptr), this);
@@ -675,7 +676,8 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             br_card_ = CreateSolidBrush(kCard);
             br_input_ = CreateSolidBrush(kInput);
 
-            pages_[0] = {IDC_PAUSE, IDC_AUTOSTART};
+            pages_[0] = {IDC_PAUSE, IDC_AUTOSTART, IDC_UNINSTALL};
+            add_button(IDC_UNINSTALL, Kind::Danger, S::UninstallBtn, L"\xE74D");
             add_button(IDC_PAUSE, Kind::Secondary, S::PauseBtn, L"\xE769");
             add_button(IDC_AUTOSTART, Kind::Toggle, S::AutostartTitle);
             buttons_[IDC_AUTOSTART].show_label = false;
@@ -942,9 +944,15 @@ void MainWindow::layout() {
             dy += s(20) + row_h + s(14);
         }
         details_ = RECT{c.left, hero_.bottom + gap, c.right, dy + s(6)};
-        int ah = s(20) + s(24) + text_height(dc, tr(S::AutostartDesc), f_small_, cw - 2 * pad - s(60)) + s(20);
-        autostart_card_ = RECT{c.left, details_.bottom + gap, c.right, details_.bottom + gap + ah};
-        place(IDC_AUTOSTART, c.right - pad - s(44), autostart_card_.top + s(20), s(44), s(26));
+        int half = (cw - gap) / 2, inner = half - 2 * pad;
+        int ah = s(20) + s(24) + text_height(dc, tr(S::AutostartDesc), f_small_, inner - s(60)) + s(20);
+        int uh = s(20) + s(24) + text_height(dc, tr(S::UninstallDesc), f_small_, inner) + s(12) + bh + s(20);
+        int ch = std::max(ah, uh), top = details_.bottom + gap;
+        autostart_card_ = RECT{c.left, top, c.left + half, top + ch};
+        uninstall_card_ = RECT{c.right - half, top, c.right, top + ch};
+        place(IDC_AUTOSTART, autostart_card_.right - pad - s(44), top + s(20), s(44), s(26));
+        place(IDC_UNINSTALL, uninstall_card_.left + pad, uninstall_card_.bottom - pad - bh, button_width(IDC_UNINSTALL),
+              bh);
     }
 
     // Domains
@@ -1238,6 +1246,13 @@ void MainWindow::paint_status(HDC dc) {
     text(dc, tr(S::AutostartTitle), at, f_bold_, kText, DT_SINGLELINE | DT_END_ELLIPSIS);
     int ah = text_height(dc, tr(S::AutostartDesc), f_small_, at.right - at.left);
     text(dc, tr(S::AutostartDesc), RECT{at.left, at.bottom, at.right, at.bottom + ah}, f_small_, kMuted, DT_WORDBREAK);
+
+    draw_card(dc, uninstall_card_);
+    RECT ut{uninstall_card_.left + pad, uninstall_card_.top + s(20), uninstall_card_.right - pad,
+            uninstall_card_.top + s(44)};
+    text(dc, tr(S::UninstallTitle), ut, f_bold_, kText, DT_SINGLELINE | DT_END_ELLIPSIS);
+    int uh = text_height(dc, tr(S::UninstallDesc), f_small_, ut.right - ut.left);
+    text(dc, tr(S::UninstallDesc), RECT{ut.left, ut.bottom, ut.right, ut.bottom + uh}, f_small_, kMuted, DT_WORDBREAK);
 }
 
 void MainWindow::draw_button(const DRAWITEMSTRUCT* d) {
@@ -1373,6 +1388,7 @@ void MainWindow::refresh_status(bool force) {
     SetWindowTextW(c_[IDC_PAUSE], tr(pause.label));
     if (!elevating_) set_on(IDC_AUTOSTART, status_.autostart);
     EnableWindow(c_[IDC_AUTOSTART], !elevating_ && status_.service != ServiceState::NotInstalled);
+    EnableWindow(c_[IDC_UNINSTALL], status_.service != ServiceState::NotInstalled);
     if (pause.label != old_label) layout_changed = true;
     if (layout_changed) layout();
     InvalidateRect(c_[IDC_PAUSE], nullptr, FALSE);
@@ -1573,6 +1589,10 @@ void MainWindow::on_command(int id, int code) {
             } else {
                 pause_or_resume(status_.level);
             }
+            return;
+        case IDC_UNINSTALL:
+            // The uninstaller asks for confirmation, then closes every running copy, this one included.
+            run_elevated(L"--uninstall --purge", false);
             return;
         case IDC_AUTOSTART: {
             bool on = !buttons_[id].on;

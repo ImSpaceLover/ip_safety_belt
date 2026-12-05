@@ -136,6 +136,10 @@ const Table kEnglish = {
     {S::AutostartTitle, L"Start with Windows"},
     {S::AutostartDesc, L"Start protection automatically when Windows starts. When off, start it yourself with Start protection."},
     {S::StartSvcBtn, L"Start protection"},
+    {S::UninstallTitle, L"Uninstall"},
+    {S::UninstallDesc, L"Remove IP Safety Belt from this PC, with its service, settings and logs."},
+    {S::UninstallBtn, L"Uninstall…"},
+    {S::UninstallPurgeConfirm, L"Uninstall IP Safety Belt and delete all its files?\n\nThe service, domains, trusted networks, settings and logs are removed. Domains will no longer be blocked."},
 };
 
 const Table kRussian = {
@@ -258,6 +262,10 @@ const Table kRussian = {
     {S::AutostartTitle, L"Запускать вместе с Windows"},
     {S::AutostartDesc, L"Включать защиту автоматически при запуске Windows. Если выключено, запускайте её кнопкой «Запустить защиту»."},
     {S::StartSvcBtn, L"Запустить защиту"},
+    {S::UninstallTitle, L"Удаление"},
+    {S::UninstallDesc, L"Удалить IP Safety Belt с этого компьютера вместе со службой, настройками и журналами."},
+    {S::UninstallBtn, L"Удалить…"},
+    {S::UninstallPurgeConfirm, L"Удалить IP Safety Belt и все его файлы?\n\nБудут удалены служба, домены, доверенные сети, настройки и журналы. Домены перестанут блокироваться."},
 };
 
 const Table kUkrainian = {
@@ -380,6 +388,10 @@ const Table kUkrainian = {
     {S::AutostartTitle, L"Запускати разом із Windows"},
     {S::AutostartDesc, L"Вмикати захист автоматично під час запуску Windows. Якщо вимкнено, запускайте його кнопкою «Запустити захист»."},
     {S::StartSvcBtn, L"Запустити захист"},
+    {S::UninstallTitle, L"Видалення"},
+    {S::UninstallDesc, L"Видалити IP Safety Belt з цього комп’ютера разом зі службою, налаштуваннями та журналами."},
+    {S::UninstallBtn, L"Видалити…"},
+    {S::UninstallPurgeConfirm, L"Видалити IP Safety Belt і всі його файли?\n\nБуде видалено службу, домени, довірені мережі, налаштування та журнали. Домени більше не блокуватимуться."},
 };
 
 const Table kGerman = {
@@ -505,6 +517,10 @@ const Table kGerman = {
     {S::AutostartTitle, L"Mit Windows starten"},
     {S::AutostartDesc, L"Schutz beim Windows-Start automatisch einschalten. Wenn aus, starten Sie ihn selbst mit „Schutz starten“."},
     {S::StartSvcBtn, L"Schutz starten"},
+    {S::UninstallTitle, L"Deinstallieren"},
+    {S::UninstallDesc, L"IP Safety Belt mit Dienst, Einstellungen und Protokollen von diesem PC entfernen."},
+    {S::UninstallBtn, L"Deinstallieren…"},
+    {S::UninstallPurgeConfirm, L"IP Safety Belt deinstallieren und alle Dateien löschen?\n\nDienst, Domains, vertrauenswürdige Netzwerke, Einstellungen und Protokolle werden entfernt. Domains werden nicht mehr blockiert."},
 };
 
 const Table kSpanish = {
@@ -629,6 +645,10 @@ const Table kSpanish = {
     {S::AutostartTitle, L"Iniciar con Windows"},
     {S::AutostartDesc, L"Activa la protección al iniciar Windows. Si está desactivado, iníciala con «Iniciar protección»."},
     {S::StartSvcBtn, L"Iniciar protección"},
+    {S::UninstallTitle, L"Desinstalar"},
+    {S::UninstallDesc, L"Quita IP Safety Belt de este equipo, con su servicio, configuración y registros."},
+    {S::UninstallBtn, L"Desinstalar…"},
+    {S::UninstallPurgeConfirm, L"¿Desinstalar IP Safety Belt y borrar todos sus archivos?\n\nSe eliminan el servicio, los dominios, las redes de confianza, la configuración y los registros. Los dominios dejarán de bloquearse."},
 };
 
 const Table kFrench = {
@@ -752,6 +772,10 @@ const Table kFrench = {
     {S::AutostartTitle, L"Démarrer avec Windows"},
     {S::AutostartDesc, L"Active la protection au démarrage de Windows. Sinon, lancez-la avec « Démarrer la protection »."},
     {S::StartSvcBtn, L"Démarrer la protection"},
+    {S::UninstallTitle, L"Désinstaller"},
+    {S::UninstallDesc, L"Supprime IP Safety Belt de ce PC, avec son service, ses paramètres et ses journaux."},
+    {S::UninstallBtn, L"Désinstaller…"},
+    {S::UninstallPurgeConfirm, L"Désinstaller IP Safety Belt et supprimer tous ses fichiers ?\n\nLe service, les domaines, les réseaux approuvés, les paramètres et les journaux sont supprimés. Les domaines ne seront plus bloqués."},
 };
 
 const Table kChinese = {
@@ -871,6 +895,10 @@ const Table kChinese = {
     {S::AutostartTitle, L"随 Windows 启动"},
     {S::AutostartDesc, L"Windows 启动时自动开启保护。关闭后，请用“启动保护”手动开启。"},
     {S::StartSvcBtn, L"启动保护"},
+    {S::UninstallTitle, L"卸载"},
+    {S::UninstallDesc, L"从此电脑删除 IP Safety Belt 及其服务、设置和日志。"},
+    {S::UninstallBtn, L"卸载…"},
+    {S::UninstallPurgeConfirm, L"要卸载 IP Safety Belt 并删除其所有文件吗？\n\n服务、域名、受信任的网络、设置和日志都将被删除。域名将不再被拦截。"},
 };
 
 constexpr wchar_t kPrefKey[] = L"Software\\IpSafetyBelt";

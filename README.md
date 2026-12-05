@@ -25,8 +25,15 @@ The installer does the following:
 - Adds the tray icon at sign-in and a Start menu entry.
 - Adds an entry under **Settings → Apps → Installed apps** for uninstalling.
 
-To uninstall, use Installed apps, or run `ipsb.exe --uninstall`. Your
-settings are kept unless you add `--purge`.
+Installing a new version over an old one keeps your domains, trusted
+networks, settings and the **Start with Windows** choice.
+
+To uninstall:
+- **Remove everything:** click **Uninstall…** on the Status page. This deletes
+  the program, the service, your settings, the logs and the language choice.
+  Same as `ipsb.exe --uninstall --purge`.
+- **Keep your settings for a later reinstall:** use **Settings → Apps →
+  Installed apps**, or run `ipsb.exe --uninstall`.
 
 ## Using it
 

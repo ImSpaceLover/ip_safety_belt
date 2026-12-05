@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <thread>
 
 #include "gui/common.hpp"
@@ -173,8 +174,10 @@ int install(bool quiet) {
 
     std::wstring bin = L"\"" + exe + L"\" --service";
     SC_HANDLE svc = OpenServiceW(scm, kServiceName, SERVICE_ALL_ACCESS);
+    bool autostart = !svc || service_autostart();  // an upgrade keeps "Start with Windows"
     if (svc) {
-        ChangeServiceConfigW(svc, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, bin.c_str(),
+        ChangeServiceConfigW(svc, SERVICE_WIN32_OWN_PROCESS, autostart ? SERVICE_AUTO_START : SERVICE_DEMAND_START,
+                             SERVICE_ERROR_NORMAL, bin.c_str(),
                              nullptr, nullptr, L"BFE\0\0", nullptr, nullptr, kServiceDisplayName);
     } else {
         svc = CreateServiceW(scm, kServiceName, kServiceDisplayName, SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
@@ -212,7 +215,8 @@ int install(bool quiet) {
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kRunKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) ==
         ERROR_SUCCESS) {
-        set_reg_string(key, kRunValue, L"\"" + exe + L"\" --tray");
+        if (autostart) set_reg_string(key, kRunValue, L"\"" + exe + L"\" --tray");
+        else RegDeleteValueW(key, kRunValue);
         RegCloseKey(key);
     }
     std::wstring link = start_menu_shortcut();
@@ -285,7 +289,8 @@ int uninstall(bool quiet, bool purge) {
         auto rc = run_elevated(args);
         return rc ? static_cast<int>(*rc) : 1;
     }
-    if (!quiet && MessageBoxW(nullptr, tr(S::UninstallConfirm), kProductName, MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (!quiet && MessageBoxW(nullptr, tr(purge ? S::UninstallPurgeConfirm : S::UninstallConfirm), kProductName,
+                              MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
         return 1;
 
     const std::wstring dir = install_directory();
@@ -314,12 +319,12 @@ int uninstall(bool quiet, bool purge) {
     DeleteFileW((dir + L"\\ipsb-netdiag.exe").c_str());
     std::wstring data = win::to_wide(app::data_directory());
     if (purge) {
-        for (const wchar_t* f : {L"\\state.txt", L"\\status.txt", L"\\events.log", L"\\events.log.1"})
-            DeleteFileW((data + f).c_str());
-        RemoveDirectoryW(data.c_str());
+        std::error_code ec;
+        std::filesystem::remove_all(std::filesystem::path(data), ec);
+        RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\IpSafetyBelt");  // language choice
     }
     // This executable may be the installed one: delete it after we exit.
-    std::wstring cmd = L"cmd.exe /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + exe + L"\" & rmdir \"" + dir + L"\"";
+    std::wstring cmd = L"cmd.exe /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + exe + L"\" & rmdir /s /q \"" + dir + L"\"";
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};

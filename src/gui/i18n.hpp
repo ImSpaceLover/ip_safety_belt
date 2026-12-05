@@ -28,6 +28,7 @@ enum class S {
     StrictTitle, StrictDesc,
     NoActivity, TrayOpen, TrayHide, NotifyRestored, SaveFailed,
     AutostartTitle, AutostartDesc, StartSvcBtn,
+    UninstallTitle, UninstallDesc, UninstallBtn, UninstallPurgeConfirm,
     Count_
 };
 
