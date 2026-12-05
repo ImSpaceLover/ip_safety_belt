@@ -7,13 +7,13 @@ have marked as trusted. Traffic to other domains is not touched.
 The full requirements are in [docs/specification.md](docs/specification.md).
 The design and how it maps to the spec are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-> **Status: 1.0.0.** IP Safety Belt runs as a Windows service from boot and
+> **Status: 2.0.0.** IP Safety Belt runs as a Windows service from boot and
 > has a tray icon and a settings window. It also includes the `ipsb-netdiag`
 > command-line tool.
 
 ## Install
 
-1. Download `ipsb-1.0.0-setup.exe` from the release. The zip contains the
+1. Download `ipsb-2.0.0-setup.exe` from the release. The zip contains the
    same `ipsb.exe` plus the `ipsb-netdiag.exe` command-line tool.
 2. Double-click it and approve the administrator prompt.
 
@@ -32,16 +32,24 @@ settings are kept unless you add `--purge`.
 
 Open **IP Safety Belt** from the Start menu or the tray icon.
 
-| Tab | What it does |
+| Page | What it does |
 | --- | --- |
-| **Status** | Whether you are protected, the current connection, the system proxy, and how many addresses are blocked. Pause or resume protection here. |
+| **Status** | Whether you are protected, the current connection, the system proxy, and how many addresses are blocked. Pause, resume or start protection here, and turn **Start with Windows** on or off. |
 | **Domains** | The domains to block unless they go through a trusted VPN. "Include subdomains" also covers `www.`, `api.` and so on. |
 | **Network** | Your adapters. Select your VPN adapter and click **Trust as VPN**. If your VPN client uses proxy mode, click **Trust proxy program** instead. Strict mode is also here. |
 | **Activity** | What the service did: addresses blocked, connections cut, network changes. |
 
-Changing settings needs administrator rights. Click **Edit settings…**,
+Changing settings needs administrator rights. Click **Unlock editing**,
 approve the prompt, and the window reopens with editing enabled. The
 service applies changes within about two seconds.
+
+The app is available in English, Russian, Ukrainian, German, Spanish, French
+and Simplified Chinese. It follows your Windows language. To change it, click
+the globe button at the bottom of the sidebar.
+
+To stop IP Safety Belt from starting with Windows, turn off **Start with
+Windows** on the Status page. Use **Start protection** to run it when you need
+it. From the command line: `ipsb.exe --autostart off`, `ipsb.exe --start-service`.
 
 The tray icon is the red shield with the blue stripe. A badge shows the
 status:
@@ -53,12 +61,13 @@ status:
 | Shield with an amber badge | Paused. Nothing is blocked. |
 | Grey shield | Not protected. The service is stopped or not installed. |
 
-## What is in 1.0.0
+## What is in 2.0.0
 
 | Area | Status |
 | --- | --- |
 | Windows service: enforces from boot as LocalSystem, restarts automatically after a crash, reloads settings live | ✅ 1.0.0. CI: installed, blocked, paused and resumed, killed and restarted, uninstalled. |
-| Tray icon with status notifications, plus a settings window (Status, Domains, Network, Activity) | ✅ 1.0.0 |
+| Tray icon (notifies only when protection is lost or restored) and a dark settings window in 7 languages | ✅ 2.0.0 |
+| Start with Windows switch, Start protection button | ✅ 2.0.0. CI: switched off and on, service stopped and started. |
 | Installer and uninstaller (Program Files, service, sign-in tray icon, Start menu, Installed apps) | ✅ 1.0.0 |
 | Settings protected by permissions: only administrators can change them, everyone can read status | ✅ 1.0.0 |
 | Policy engine: the decision sequence from spec §7.4, including uncertainty handling, strict mode and the emergency off switch | ✅ unit-tested |
@@ -130,7 +139,7 @@ point the Windows system proxy at it. Run `ipsb-netdiag proxy` to see it, then
 publishes a release with the zip and a SHA-256 checksum. You can start it in
 two ways:
 
-* Push a tag such as `v1.0.0`. The version in `CMakeLists.txt` must match the
+* Push a tag such as `v2.0.0`. The version in `CMakeLists.txt` must match the
   tag.
 * Run it manually from **Actions → release → Run workflow**. Give it a tag and,
   optionally, the commit to build. If a release with that tag already exists,

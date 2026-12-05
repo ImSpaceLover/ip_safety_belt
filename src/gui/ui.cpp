@@ -388,6 +388,7 @@ void dark_title_bar(HWND h) {
 constexpr UINT WM_TRAY = WM_APP + 1;
 constexpr UINT WM_OPEN_WINDOW = WM_APP + 2;
 constexpr UINT WM_NET_DONE = WM_APP + 3;
+constexpr UINT WM_STATUS_NOW = WM_APP + 4;
 constexpr wchar_t kTrayClass[] = L"IpsbTrayWindow";
 constexpr wchar_t kMainClass[] = L"IpsbMainWindow";
 constexpr UINT_PTR kTimerRefresh = 1;
@@ -410,6 +411,7 @@ enum : int {
     IDC_PROXY_UNTRUST,
     IDC_STRICT,
     IDC_EVENTS,
+    IDC_AUTOSTART,
 };
 
 enum class Kind { Primary, Secondary, Danger, Toggle };
@@ -490,7 +492,7 @@ private:
     bool tracking_ = false;
 
     RECT nav_[4]{}, lang_btn_{}, hero_{}, details_{}, input_card_{}, rules_card_{}, ifaces_card_{}, proxy_card_{},
-        strict_card_{}, events_card_{}, locked_{}, field_{};
+        strict_card_{}, autostart_card_{}, events_card_{}, locked_{}, field_{};
     int subtitle_h_ = 0;
 
     app::Context ctx_;
@@ -672,8 +674,10 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             br_card_ = CreateSolidBrush(kCard);
             br_input_ = CreateSolidBrush(kInput);
 
-            pages_[0] = {IDC_PAUSE};
+            pages_[0] = {IDC_PAUSE, IDC_AUTOSTART};
             add_button(IDC_PAUSE, Kind::Secondary, S::PauseBtn, L"\xE769");
+            add_button(IDC_AUTOSTART, Kind::Toggle, S::AutostartTitle);
+            buttons_[IDC_AUTOSTART].show_label = false;
 
             HWND rules = add_list(IDC_RULES);
             for (int i = 0; i < 3; ++i) {
@@ -849,6 +853,9 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         }
+        case WM_STATUS_NOW:
+            refresh_status(true);
+            return 0;
         case WM_CLOSE:
             DestroyWindow(hwnd_);
             return 0;
@@ -933,6 +940,9 @@ void MainWindow::layout() {
             dy += s(20) + row_h + s(14);
         }
         details_ = RECT{c.left, hero_.bottom + gap, c.right, dy + s(6)};
+        int ah = s(20) + s(24) + text_height(dc, tr(S::AutostartDesc), f_small_, cw - 2 * pad - s(60)) + s(20);
+        autostart_card_ = RECT{c.left, details_.bottom + gap, c.right, details_.bottom + gap + ah};
+        place(IDC_AUTOSTART, c.right - pad - s(44), autostart_card_.top + s(20), s(44), s(26));
     }
 
     // Domains
@@ -1219,6 +1229,13 @@ void MainWindow::paint_status(HDC dc) {
         }
         y += s(20) + row_h + s(14);
     }
+
+    draw_card(dc, autostart_card_);
+    RECT at{autostart_card_.left + pad, autostart_card_.top + s(20), autostart_card_.right - pad - s(60),
+            autostart_card_.top + s(44)};
+    text(dc, tr(S::AutostartTitle), at, f_bold_, kText, DT_SINGLELINE | DT_END_ELLIPSIS);
+    int ah = text_height(dc, tr(S::AutostartDesc), f_small_, at.right - at.left);
+    text(dc, tr(S::AutostartDesc), RECT{at.left, at.bottom, at.right, at.bottom + ah}, f_small_, kMuted, DT_WORDBREAK);
 }
 
 void MainWindow::draw_button(const DRAWITEMSTRUCT* d) {
@@ -1337,17 +1354,21 @@ LRESULT MainWindow::list_custom_draw(NMLVCUSTOMDRAW* cd) {
 void MainWindow::refresh_status(bool force) {
     UiStatus st = read_ui_status();
     std::string key = std::to_string(static_cast<int>(st.level)) + "/" + std::to_string(static_cast<int>(st.service)) +
-                      "/" + (st.engine ? app::serialize_status(*st.engine) : "");
+                      "/" + (st.autostart ? "a" : "m") + "/" + (st.engine ? app::serialize_status(*st.engine) : "");
     if (!force && key == status_key_) return;
     bool layout_changed = st.level != status_.level || force;
     status_ = std::move(st);
     status_key_ = key;
     Button& pause = buttons_[IDC_PAUSE];
     bool paused = status_.level == Level::Paused;
-    pause.label = paused ? S::ResumeBtn : S::PauseBtn;
-    pause.kind = paused ? Kind::Primary : Kind::Secondary;
-    pause.glyph = paused ? L"\xE768" : L"\xE769";
-    EnableWindow(c_[IDC_PAUSE], status_.service == ServiceState::Running && status_.engine);
+    bool stopped = status_.service == ServiceState::Stopped;
+    pause.label = stopped ? S::StartSvcBtn : paused ? S::ResumeBtn : S::PauseBtn;
+    pause.kind = stopped || paused ? Kind::Primary : Kind::Secondary;
+    pause.glyph = stopped || paused ? L"\xE768" : L"\xE769";
+    EnableWindow(c_[IDC_PAUSE], stopped || (status_.service == ServiceState::Running && status_.engine));
+    SetWindowTextW(c_[IDC_PAUSE], tr(pause.label));
+    set_on(IDC_AUTOSTART, status_.autostart);
+    EnableWindow(c_[IDC_AUTOSTART], status_.service != ServiceState::NotInstalled);
     if (layout_changed) layout();
     InvalidateRect(c_[IDC_PAUSE], nullptr, FALSE);
     if (page_ == 0) InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1535,8 +1556,26 @@ void MainWindow::on_command(int id, int code) {
     if (code != BN_CLICKED) return;
     switch (id) {
         case IDC_PAUSE:
-            pause_or_resume(status_.level);
+            if (status_.service == ServiceState::Stopped) {
+                HWND h = hwnd_;
+                std::thread([h] {
+                    run_elevated(L"--start-service");
+                    PostMessageW(h, WM_STATUS_NOW, 0, 0);
+                }).detach();
+            } else {
+                pause_or_resume(status_.level);
+            }
             return;
+        case IDC_AUTOSTART: {
+            bool on = !buttons_[id].on;
+            set_on(id, on);  // the next status refresh shows the real setting
+            HWND h = hwnd_;
+            std::thread([on, h] {
+                run_elevated(on ? L"--autostart on" : L"--autostart off");
+                PostMessageW(h, WM_STATUS_NOW, 0, 0);
+            }).detach();
+            return;
+        }
         case IDC_ELEVATE:
             // The elevated copy replaces this window; the tray icon stays.
             if (run_elevated(L"--settings", false)) DestroyWindow(hwnd_);
@@ -1711,7 +1750,8 @@ void Tray::update() {
         Shell_NotifyIconW(NIM_MODIFY, &nid);
         level_ = status_.level;
     }
-    if (status_.level == Level::NotProtected) {
+    bool by_choice = !status_.autostart && status_.service == ServiceState::Stopped;
+    if (status_.level == Level::NotProtected && !by_choice) {
         // Ignore short gaps such as a service restart, and the first minute after sign-in.
         if (!warned_ && ++bad_ticks_ >= 5 && GetTickCount64() - started_ > 60000) {
             notify(headline(status_), detail(status_), NIIF_WARNING);
@@ -1720,6 +1760,10 @@ void Tray::update() {
         return;
     }
     bad_ticks_ = 0;
+    if (status_.level == Level::NotProtected) {
+        warned_ = false;
+        return;
+    }
     if (warned_ && status_.level != Level::Paused) notify(tr(S::NotifyRestored), headline(status_), NIIF_INFO);
     warned_ = false;
 }
@@ -1750,6 +1794,7 @@ void Tray::show_menu() {
     AppendMenuW(menu, MF_STRING, 1, tr(S::TrayOpen));
     if (status_.service == ServiceState::Running)
         AppendMenuW(menu, MF_STRING, 2, tr(status_.level == Level::Paused ? S::ResumeBtn : S::PauseBtn));
+    if (status_.service == ServiceState::Stopped) AppendMenuW(menu, MF_STRING, 4, tr(S::StartSvcBtn));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 3, tr(S::TrayHide));
     SetMenuDefaultItem(menu, 1, FALSE);
@@ -1761,6 +1806,7 @@ void Tray::show_menu() {
     if (cmd == 1) open_main_window();
     if (cmd == 2) pause_or_resume(status_.level);
     if (cmd == 3) DestroyWindow(hwnd_);
+    if (cmd == 4) std::thread([] { run_elevated(L"--start-service"); }).detach();
 }
 
 LRESULT Tray::handle(UINT m, WPARAM w, LPARAM l) {

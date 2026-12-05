@@ -27,6 +27,7 @@ enum class S {
     ProxyCard, ProxyCardDesc, TrustProxyBtn, UntrustProxyBtn,
     StrictTitle, StrictDesc,
     NoActivity, TrayOpen, TrayHide, NotifyRestored, SaveFailed,
+    AutostartTitle, AutostartDesc, StartSvcBtn,
     Count_
 };
 

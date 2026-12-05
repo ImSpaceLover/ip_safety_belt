@@ -329,6 +329,26 @@ jobs:
           Shot "after-restart"
           Events | Select-Object -Last 40
 
+          # Start with Windows off: manual start, no tray at sign-in; then start it and switch back on.
+          $run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--autostart', 'off', '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "--autostart off exited with $($p.ExitCode)" }
+          if ((Get-Service ipsb).StartType -ne 'Manual') { throw "service still starts automatically" }
+          if ((Get-ItemProperty $run).'IP Safety Belt') { throw "tray still registered for sign-in" }
+          Stop-Service ipsb
+          WaitFor { (Probe 'https://example.com') -eq 0 } 20 "example.com reachable with the service stopped"
+          $w = Start-Process "$dir\ipsb.exe" -ArgumentList '--window', '--tab', '0' -PassThru
+          Start-Sleep -Seconds 4
+          Shot "service-stopped"
+          Stop-Process -Id $w.Id -Force
+          $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--start-service', '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "--start-service exited with $($p.ExitCode)" }
+          WaitFor { (Probe 'https://example.com') -ne 0 } 30 "blocking after --start-service"
+          $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--autostart', 'on', '--quiet' -Wait -PassThru
+          if ((Get-Service ipsb).StartType -ne 'Automatic') { throw "service not set back to automatic" }
+          if (-not (Get-ItemProperty $run).'IP Safety Belt') { throw "tray not registered again" }
+          Write-Host "autostart off/on and start-service ok"
+
           # Uninstall
           Stop-Process -Id $tray.Id -Force -EA 0
           $p = Start-Process "$dir\ipsb.exe" -ArgumentList '--uninstall', '--quiet', '--purge' -Wait -PassThru

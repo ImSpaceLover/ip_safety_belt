@@ -241,6 +241,42 @@ int install(bool quiet) {
     return 0;
 }
 
+bool start_service(std::string* error);
+
+// Off: the service starts only on request and the tray icon no longer starts at
+// sign-in (it would only report "not protected").
+bool set_autostart(bool on, std::string* error) {
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    SC_HANDLE svc = scm ? OpenServiceW(scm, kServiceName, SERVICE_CHANGE_CONFIG | SERVICE_START) : nullptr;
+    bool ok = svc && ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, on ? SERVICE_AUTO_START : SERVICE_DEMAND_START,
+                                          SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                          nullptr);
+    if (!ok && error) *error = win::error_message(GetLastError());
+    if (svc) CloseServiceHandle(svc);
+    if (scm) CloseServiceHandle(scm);
+    if (!ok) return false;
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kRunKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) ==
+        ERROR_SUCCESS) {
+        if (on) set_reg_string(key, kRunValue, L"\"" + installed_exe() + L"\" --tray");
+        else RegDeleteValueW(key, kRunValue);
+        RegCloseKey(key);
+    }
+    if (on) start_service(nullptr);
+    return true;
+}
+
+bool start_service(std::string* error) {
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    SC_HANDLE svc = scm ? OpenServiceW(scm, kServiceName, SERVICE_START | SERVICE_QUERY_STATUS) : nullptr;
+    bool ok = svc && (StartServiceW(svc, 0, nullptr) || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING);
+    if (!ok && error) *error = win::error_message(GetLastError());
+    if (ok) wait_for_state(svc, SERVICE_RUNNING, 15);
+    if (svc) CloseServiceHandle(svc);
+    if (scm) CloseServiceHandle(scm);
+    return ok;
+}
+
 int uninstall(bool quiet, bool purge) {
     if (!is_elevated()) {
         std::wstring args = L"--uninstall";

@@ -133,6 +133,9 @@ const Table kEnglish = {
     {S::TrayHide, L"Hide tray icon"},
     {S::NotifyRestored, L"Protection restored"},
     {S::SaveFailed, L"Could not save settings."},
+    {S::AutostartTitle, L"Start with Windows"},
+    {S::AutostartDesc, L"Start protection automatically when Windows starts. When off, start it yourself with Start protection."},
+    {S::StartSvcBtn, L"Start protection"},
 };
 
 const Table kRussian = {
@@ -252,6 +255,9 @@ const Table kRussian = {
     {S::TrayHide, L"Скрыть значок"},
     {S::NotifyRestored, L"Защита восстановлена"},
     {S::SaveFailed, L"Не удалось сохранить настройки."},
+    {S::AutostartTitle, L"Запускать вместе с Windows"},
+    {S::AutostartDesc, L"Включать защиту автоматически при запуске Windows. Если выключено, запускайте её кнопкой «Запустить защиту»."},
+    {S::StartSvcBtn, L"Запустить защиту"},
 };
 
 const Table kUkrainian = {
@@ -371,6 +377,9 @@ const Table kUkrainian = {
     {S::TrayHide, L"Сховати значок"},
     {S::NotifyRestored, L"Захист відновлено"},
     {S::SaveFailed, L"Не вдалося зберегти налаштування."},
+    {S::AutostartTitle, L"Запускати разом із Windows"},
+    {S::AutostartDesc, L"Вмикати захист автоматично під час запуску Windows. Якщо вимкнено, запускайте його кнопкою «Запустити захист»."},
+    {S::StartSvcBtn, L"Запустити захист"},
 };
 
 const Table kGerman = {
@@ -493,6 +502,9 @@ const Table kGerman = {
     {S::TrayHide, L"Symbol ausblenden"},
     {S::NotifyRestored, L"Schutz wiederhergestellt"},
     {S::SaveFailed, L"Einstellungen konnten nicht gespeichert werden."},
+    {S::AutostartTitle, L"Mit Windows starten"},
+    {S::AutostartDesc, L"Schutz beim Windows-Start automatisch einschalten. Wenn aus, starten Sie ihn selbst mit „Schutz starten“."},
+    {S::StartSvcBtn, L"Schutz starten"},
 };
 
 const Table kSpanish = {
@@ -614,6 +626,9 @@ const Table kSpanish = {
     {S::TrayHide, L"Ocultar icono"},
     {S::NotifyRestored, L"Protección restablecida"},
     {S::SaveFailed, L"No se pudo guardar la configuración."},
+    {S::AutostartTitle, L"Iniciar con Windows"},
+    {S::AutostartDesc, L"Activa la protección al iniciar Windows. Si está desactivado, iníciala con «Iniciar protección»."},
+    {S::StartSvcBtn, L"Iniciar protección"},
 };
 
 const Table kFrench = {
@@ -734,6 +749,9 @@ const Table kFrench = {
     {S::TrayHide, L"Masquer l’icône"},
     {S::NotifyRestored, L"Protection rétablie"},
     {S::SaveFailed, L"Impossible d’enregistrer les paramètres."},
+    {S::AutostartTitle, L"Démarrer avec Windows"},
+    {S::AutostartDesc, L"Active la protection au démarrage de Windows. Sinon, lancez-la avec « Démarrer la protection »."},
+    {S::StartSvcBtn, L"Démarrer la protection"},
 };
 
 const Table kChinese = {
@@ -850,6 +868,9 @@ const Table kChinese = {
     {S::TrayHide, L"隐藏托盘图标"},
     {S::NotifyRestored, L"保护已恢复"},
     {S::SaveFailed, L"无法保存设置。"},
+    {S::AutostartTitle, L"随 Windows 启动"},
+    {S::AutostartDesc, L"Windows 启动时自动开启保护。关闭后，请用“启动保护”手动开启。"},
+    {S::StartSvcBtn, L"启动保护"},
 };
 
 constexpr wchar_t kPrefKey[] = L"Software\\IpSafetyBelt";

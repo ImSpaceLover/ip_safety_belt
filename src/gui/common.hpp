@@ -34,11 +34,14 @@ int run_service();
 
 enum class ServiceState { NotInstalled, Stopped, Starting, Running, Stopping, Unknown };
 ServiceState query_service();
+bool service_autostart();
 
 // --- installer.cpp ---
 int install(bool quiet);
 int uninstall(bool quiet, bool purge);
 bool is_installed();
+bool set_autostart(bool on, std::string* error);  // elevated
+bool start_service(std::string* error);           // elevated
 
 bool set_filtering(bool enabled, std::string* error);  // main.cpp
 
@@ -50,6 +53,7 @@ struct UiStatus {
     Level level = Level::NotProtected;
     std::optional<app::EngineStatus> engine;
     ServiceState service = ServiceState::Unknown;
+    bool autostart = false;
 };
 UiStatus read_ui_status();
 

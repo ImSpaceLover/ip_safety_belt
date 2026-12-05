@@ -1,3 +1,4 @@
+#include <vector>
 #include <mutex>
 
 #include "gui/common.hpp"
@@ -136,6 +137,23 @@ ServiceState query_service() {
     CloseServiceHandle(svc);
     CloseServiceHandle(scm);
     return out;
+}
+
+bool service_autostart() {
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!scm) return false;
+    bool on = false;
+    if (SC_HANDLE svc = OpenServiceW(scm, kServiceName, SERVICE_QUERY_CONFIG)) {
+        DWORD needed = 0;
+        QueryServiceConfigW(svc, nullptr, 0, &needed);
+        std::vector<BYTE> buf(needed ? needed : sizeof(QUERY_SERVICE_CONFIGW));
+        auto* cfg = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buf.data());
+        if (QueryServiceConfigW(svc, cfg, static_cast<DWORD>(buf.size()), &needed))
+            on = cfg->dwStartType == SERVICE_AUTO_START;
+        CloseServiceHandle(svc);
+    }
+    CloseServiceHandle(scm);
+    return on;
 }
 
 }  // namespace ipsb::gui

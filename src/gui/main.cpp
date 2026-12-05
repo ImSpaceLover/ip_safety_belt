@@ -78,6 +78,7 @@ bool set_filtering(bool enabled, std::string* error) {
 UiStatus read_ui_status() {
     UiStatus u;
     u.service = query_service();
+    u.autostart = service_autostart();
     std::ifstream in(std::filesystem::path(win::to_wide(app::status_file_path())), std::ios::binary);
     if (in) {
         std::stringstream ss;
@@ -128,6 +129,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return 1;
         }
         return 0;
+    }
+    if (has(args, L"--autostart") || has(args, L"--start-service")) {
+        bool start = has(args, L"--start-service"), on = has(args, L"on");
+        if (!is_elevated()) {
+            auto rc = run_elevated(start ? L"--start-service" : on ? L"--autostart on" : L"--autostart off");
+            return rc ? static_cast<int>(*rc) : 1;
+        }
+        std::string err;
+        bool ok = start ? start_service(&err) : set_autostart(on, &err);
+        if (!ok && !quiet) MessageBoxW(nullptr, ipsb::win::to_wide(err).c_str(), kProductName, MB_ICONERROR);
+        return ok ? 0 : 1;
     }
     if (has(args, L"--tray")) return run_ui(true, false, false);
     int tab = 0;
