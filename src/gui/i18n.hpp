@@ -29,7 +29,7 @@ enum class S {
     NoActivity, TrayOpen, TrayHide, NotifyRestored, SaveFailed,
     AutostartTitle, AutostartDesc, StartSvcBtn,
     UninstallTitle, UninstallDesc, UninstallBtn, UninstallPurgeConfirm,
-    CopyBtn, CopyAllBtn, SelectAll, Copied, UpgradePrompt,
+    CopyBtn, CopyAllBtn, SelectAll, Copied, UpgradePrompt, DowngradePrompt, ReinstallPrompt,
     Count_
 };
 

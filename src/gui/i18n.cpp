@@ -145,6 +145,8 @@ const Table kEnglish = {
     {S::SelectAll, L"Select all"},
     {S::Copied, L"Copied"},
     {S::UpgradePrompt, L"IP Safety Belt {0} is installed.\n\nInstall version {1} instead? Your settings are kept."},
+    {S::DowngradePrompt, L"IP Safety Belt {0} is installed, which is newer than this file ({1}).\n\nInstall the older version {1} anyway? Your settings are kept."},
+    {S::ReinstallPrompt, L"IP Safety Belt is installed, but its version is unknown.\n\nInstall version {0} over it? Your settings are kept."},
 };
 
 const Table kRussian = {
@@ -276,6 +278,8 @@ const Table kRussian = {
     {S::SelectAll, L"Выделить всё"},
     {S::Copied, L"Скопировано"},
     {S::UpgradePrompt, L"Установлена версия IP Safety Belt {0}.\n\nУстановить вместо неё версию {1}? Настройки сохранятся."},
+    {S::DowngradePrompt, L"Установлена версия IP Safety Belt {0}, она новее этого файла ({1}).\n\nВсё равно установить старую версию {1}? Настройки сохранятся."},
+    {S::ReinstallPrompt, L"IP Safety Belt установлен, но его версия неизвестна.\n\nУстановить поверх него версию {0}? Настройки сохранятся."},
 };
 
 const Table kUkrainian = {
@@ -407,6 +411,8 @@ const Table kUkrainian = {
     {S::SelectAll, L"Виділити все"},
     {S::Copied, L"Скопійовано"},
     {S::UpgradePrompt, L"Встановлено версію IP Safety Belt {0}.\n\nВстановити замість неї версію {1}? Налаштування збережуться."},
+    {S::DowngradePrompt, L"Встановлено версію IP Safety Belt {0}, вона новіша за цей файл ({1}).\n\nУсе одно встановити стару версію {1}? Налаштування збережуться."},
+    {S::ReinstallPrompt, L"IP Safety Belt встановлено, але його версія невідома.\n\nВстановити поверх нього версію {0}? Налаштування збережуться."},
 };
 
 const Table kGerman = {
@@ -541,6 +547,8 @@ const Table kGerman = {
     {S::SelectAll, L"Alles auswählen"},
     {S::Copied, L"Kopiert"},
     {S::UpgradePrompt, L"IP Safety Belt {0} ist installiert.\n\nStattdessen Version {1} installieren? Ihre Einstellungen bleiben erhalten."},
+    {S::DowngradePrompt, L"IP Safety Belt {0} ist installiert und neuer als diese Datei ({1}).\n\nTrotzdem die ältere Version {1} installieren? Ihre Einstellungen bleiben erhalten."},
+    {S::ReinstallPrompt, L"IP Safety Belt ist installiert, aber die Version ist unbekannt.\n\nVersion {0} darüber installieren? Ihre Einstellungen bleiben erhalten."},
 };
 
 const Table kSpanish = {
@@ -674,6 +682,8 @@ const Table kSpanish = {
     {S::SelectAll, L"Seleccionar todo"},
     {S::Copied, L"Copiado"},
     {S::UpgradePrompt, L"IP Safety Belt {0} está instalado.\n\n¿Instalar la versión {1} en su lugar? Se conserva tu configuración."},
+    {S::DowngradePrompt, L"IP Safety Belt {0} está instalado y es más reciente que este archivo ({1}).\n\n¿Instalar de todos modos la versión anterior {1}? Se conserva tu configuración."},
+    {S::ReinstallPrompt, L"IP Safety Belt está instalado, pero se desconoce su versión.\n\n¿Instalar la versión {0} encima? Se conserva tu configuración."},
 };
 
 const Table kFrench = {
@@ -806,6 +816,8 @@ const Table kFrench = {
     {S::SelectAll, L"Tout sélectionner"},
     {S::Copied, L"Copié"},
     {S::UpgradePrompt, L"IP Safety Belt {0} est installé.\n\nInstaller la version {1} à la place ? Vos paramètres sont conservés."},
+    {S::DowngradePrompt, L"IP Safety Belt {0} est installé et plus récent que ce fichier ({1}).\n\nInstaller quand même l’ancienne version {1} ? Vos paramètres sont conservés."},
+    {S::ReinstallPrompt, L"IP Safety Belt est installé, mais sa version est inconnue.\n\nInstaller la version {0} par-dessus ? Vos paramètres sont conservés."},
 };
 
 const Table kChinese = {
@@ -934,6 +946,8 @@ const Table kChinese = {
     {S::SelectAll, L"全选"},
     {S::Copied, L"已复制"},
     {S::UpgradePrompt, L"已安装 IP Safety Belt {0}。\n\n要改为安装版本 {1} 吗？你的设置会保留。"},
+    {S::DowngradePrompt, L"已安装的 IP Safety Belt {0} 比此文件（{1}）更新。\n\n仍要安装旧版本 {1} 吗？你的设置会保留。"},
+    {S::ReinstallPrompt, L"已安装 IP Safety Belt，但无法确定其版本。\n\n要在其上安装版本 {0} 吗？你的设置会保留。"},
 };
 
 constexpr wchar_t kPrefKey[] = L"Software\\IpSafetyBelt";

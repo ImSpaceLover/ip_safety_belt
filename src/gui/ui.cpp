@@ -586,6 +586,19 @@ LRESULT CALLBACK MainWindow::control_proc(HWND h, UINT m, WPARAM w, LPARAM l, UI
                 return TRUE;
             }
             break;
+        case WM_RBUTTONDOWN:
+            if (id == IDC_EVENTS) {
+                LRESULT hit = SendMessageW(h, LB_ITEMFROMPOINT, 0, l);
+                int item = LOWORD(hit);
+                if (!HIWORD(hit) && SendMessageW(h, LB_GETSEL, item, 0) <= 0) {
+                    SendMessageW(h, LB_SETSEL, FALSE, -1);
+                    SendMessageW(h, LB_SETSEL, TRUE, item);
+                    SendMessageW(h, LB_SETCARETINDEX, item, FALSE);
+                    self->update_buttons();
+                }
+                SetFocus(h);
+            }
+            break;
         case WM_KEYDOWN:
             if (id == IDC_EVENTS && GetKeyState(VK_CONTROL) < 0 && (w == 'C' || w == 'A')) {
                 if (w == 'C') self->copy_events(false);
@@ -650,6 +663,7 @@ HWND MainWindow::add_list(int id) {
     HWND header = ListView_GetHeader(lv);
     allow_dark(header);
     SetWindowTheme(header, L"DarkMode_ItemsView", nullptr);
+    SetWindowLongPtrW(header, GWL_STYLE, GetWindowLongPtrW(header, GWL_STYLE) | HDS_NOSIZING);
     ListView_SetBkColor(lv, kCard);
     ListView_SetTextBkColor(lv, kCard);
     ListView_SetTextColor(lv, kText2);
@@ -849,8 +863,15 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_CONTEXTMENU:
             if (reinterpret_cast<HWND>(w) == c_[IDC_EVENTS]) {
+                HWND lb = c_[IDC_EVENTS];
                 POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
-                if (pt.x == -1) GetCursorPos(&pt);  // keyboard menu key
+                if (l == -1) {  // menu key: open at the caret line
+                    RECT ir{};
+                    int caret = static_cast<int>(SendMessageW(lb, LB_GETCARETINDEX, 0, 0));
+                    SendMessageW(lb, LB_GETITEMRECT, std::max(caret, 0), reinterpret_cast<LPARAM>(&ir));
+                    pt = POINT{ir.left + s(24), ir.bottom};
+                    ClientToScreen(lb, &pt);
+                }
                 show_events_menu(pt);
                 return 0;
             }
@@ -1353,8 +1374,11 @@ void MainWindow::draw_event(const DRAWITEMSTRUCT* d) {
     if (d->itemID == static_cast<UINT>(-1)) return;
     RECT r = d->rcItem;
     fill(d->hDC, r, kCard);
-    if (d->itemState & ODS_SELECTED)
-        round_rect(d->hDC, RECT{r.left + 2, r.top + 1, r.right - 2, r.bottom - 1}, s(4), kSelected);
+    RECT hl{r.left + 2, r.top + 1, r.right - 2, r.bottom - 1};
+    if (d->itemState & ODS_FOCUS) round_rect(d->hDC, hl, s(4), kMuted);  // keyboard caret: outline
+    if (d->itemState & ODS_FOCUS) hl = RECT{hl.left + 1, hl.top + 1, hl.right - 1, hl.bottom - 1};
+    if (d->itemState & (ODS_SELECTED | ODS_FOCUS))
+        round_rect(d->hDC, hl, s(4), (d->itemState & ODS_SELECTED) ? kSelected : kCard);
     if (d->itemID >= events_.size()) return;
     std::wstring line = W(events_[d->itemID]);
     std::wstring time, msg = line;
@@ -1621,29 +1645,47 @@ void MainWindow::refresh_events() {
     if (st == events_stamp_) return;
     events_stamp_ = st;
     HWND lb = c_[IDC_EVENTS];
-    // Keep the user's selection and scroll position; follow new lines only when at the bottom.
-    std::vector<std::string> selected;
-    for (std::size_t i = 0; i < events_.size(); ++i)
-        if (SendMessageW(lb, LB_GETSEL, i, 0) > 0) selected.push_back(events_[i]);
+    if (GetCapture() == lb) {  // a drag-select is in progress: try again on the next tick
+        events_stamp_ = -2;
+        return;
+    }
     RECT rc;
     GetClientRect(lb, &rc);
     int per_page = std::max(1, static_cast<int>(rc.bottom / std::max(1, s(28))));
     int top = static_cast<int>(SendMessageW(lb, LB_GETTOPINDEX, 0, 0));
     bool at_bottom = events_.empty() || top + per_page >= static_cast<int>(events_.size());
-    std::string top_line = top >= 0 && top < static_cast<int>(events_.size()) ? events_[top] : "";
 
-    events_ = read_event_tail(500);
-    SendMessageW(lb, WM_SETREDRAW, FALSE, 0);
-    SendMessageW(lb, LB_RESETCONTENT, 0, 0);
-    int new_top = 0;
-    for (std::size_t i = 0; i < events_.size(); ++i) {
-        SendMessageW(lb, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(W(events_[i]).c_str()));
-        if (std::find(selected.begin(), selected.end(), events_[i]) != selected.end())
-            SendMessageW(lb, LB_SETSEL, TRUE, static_cast<LPARAM>(i));
-        if (!top_line.empty() && events_[i] == top_line) new_top = static_cast<int>(i);
+    auto fresh = read_event_tail(500);
+    // The new tail is usually the old one with lines appended and the oldest
+    // trimmed. Patching the list in place keeps selection, caret and anchor.
+    std::size_t trim = 0;
+    bool patch = false;
+    if (!events_.empty()) {
+        for (std::size_t k = fresh.size(); k-- > 0;) {
+            if (fresh[k] != events_.back()) continue;
+            std::size_t kept = k + 1;
+            if (kept <= events_.size() &&
+                std::equal(fresh.begin(), fresh.begin() + static_cast<long>(kept), events_.end() - static_cast<long>(kept))) {
+                trim = events_.size() - kept;
+                patch = true;
+            }
+            break;
+        }
     }
+    SendMessageW(lb, WM_SETREDRAW, FALSE, 0);
+    if (patch) {
+        for (std::size_t i = 0; i < trim; ++i) SendMessageW(lb, LB_DELETESTRING, 0, 0);
+        for (std::size_t i = events_.size() - trim; i < fresh.size(); ++i)
+            SendMessageW(lb, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(W(fresh[i]).c_str()));
+        top = std::max(0, top - static_cast<int>(trim));
+    } else {
+        SendMessageW(lb, LB_RESETCONTENT, 0, 0);
+        for (const auto& l : fresh) SendMessageW(lb, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(W(l).c_str()));
+        top = 0;
+    }
+    events_ = std::move(fresh);
     int last = events_.empty() ? 0 : static_cast<int>(events_.size()) - 1;
-    SendMessageW(lb, LB_SETTOPINDEX, at_bottom ? last : new_top, 0);
+    SendMessageW(lb, LB_SETTOPINDEX, at_bottom ? last : top, 0);
     SendMessageW(lb, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(lb, nullptr, FALSE);
     if (page_ == 3) {

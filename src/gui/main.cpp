@@ -96,6 +96,21 @@ UiStatus read_ui_status() {
 
 namespace {
 
+// Compares "1.2.3"-style versions: <0, 0 or >0.
+int compare_versions(const std::wstring& a, const std::wstring& b) {
+    std::wistringstream x(a), y(b);
+    for (int i = 0; i < 3; ++i) {
+        int p = 0, q = 0;
+        wchar_t dot;
+        x >> p;
+        y >> q;
+        if (p != q) return p < q ? -1 : 1;
+        x >> dot;
+        y >> dot;
+    }
+    return 0;
+}
+
 bool has(const std::vector<std::wstring>& a, const wchar_t* flag) {
     for (const auto& x : a)
         if (x == flag) return true;
@@ -163,20 +178,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return rc ? static_cast<int>(*rc) : 1;
     }
     // Opened from a downloaded setup file while a copy is installed: upgrade it,
-    // or hand over to the installed copy, never run alongside it.
-    if (lstrcmpiW(self_path().c_str(), installed_exe().c_str()) != 0) {
+    // or hand over to the installed copy, never run alongside it. --handoff marks
+    // the installed copy so it cannot hand over again.
+    if (!has(args, L"--handoff") && lstrcmpiW(self_path().c_str(), installed_exe().c_str()) != 0) {
         std::wstring installed = installed_version();
-        if (installed != IPSB_VERSION_W) {
-            int answer = MessageBoxW(nullptr, trf(S::UpgradePrompt, installed.empty() ? L"?" : installed,
-                                                  IPSB_VERSION_W).c_str(),
-                                     kProductName, MB_YESNO | MB_ICONQUESTION);
-            if (answer == IDYES) {
-                auto rc = run_elevated(L"--install");
-                return rc ? static_cast<int>(*rc) : 1;
+        int cmp = installed.empty() ? 1 : compare_versions(IPSB_VERSION_W, installed);
+        if (cmp != 0) {
+            std::wstring text = installed.empty() ? trf(S::ReinstallPrompt, IPSB_VERSION_W)
+                                : cmp > 0        ? trf(S::UpgradePrompt, installed, IPSB_VERSION_W)
+                                                 : trf(S::DowngradePrompt, installed, IPSB_VERSION_W);
+            UINT flags = MB_YESNO | (cmp > 0 ? MB_ICONQUESTION : MB_ICONWARNING | MB_DEFBUTTON2);
+            if (MessageBoxW(nullptr, text.c_str(), kProductName, flags) == IDYES) {
+                if (auto rc = run_elevated(L"--install")) return static_cast<int>(*rc);
             }
         }
         if (GetFileAttributesW(installed_exe().c_str()) != INVALID_FILE_ATTRIBUTES) {
-            ShellExecuteW(nullptr, L"open", installed_exe().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(nullptr, L"open", installed_exe().c_str(), L"--handoff", nullptr, SW_SHOWNORMAL);
             return 0;
         }
     }
