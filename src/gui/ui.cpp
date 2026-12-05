@@ -392,6 +392,7 @@ constexpr UINT WM_STATUS_NOW = WM_APP + 4;
 constexpr wchar_t kTrayClass[] = L"IpsbTrayWindow";
 constexpr wchar_t kMainClass[] = L"IpsbMainWindow";
 constexpr UINT_PTR kTimerRefresh = 1;
+constexpr UINT_PTR kTimerCopied = 2;
 int g_initial_page = 0;
 
 enum : int {
@@ -413,6 +414,8 @@ enum : int {
     IDC_EVENTS,
     IDC_AUTOSTART,
     IDC_UNINSTALL,
+    IDC_COPY,
+    IDC_COPY_ALL,
 };
 
 enum class Kind { Primary, Secondary, Danger, Toggle };
@@ -469,6 +472,9 @@ private:
     void on_command(int id, int code);
     void update_buttons();
     void show_language_menu();
+    void copy_events(bool all);
+    void show_events_menu(POINT pt);
+    void fit_columns(int id, std::initializer_list<int> percent);
     void set_on(int id, bool on);
     int s(int v) const { return MulDiv(v, dpi_, 96); }
     std::optional<std::int64_t> selected_rule() const;
@@ -581,6 +587,12 @@ LRESULT CALLBACK MainWindow::control_proc(HWND h, UINT m, WPARAM w, LPARAM l, UI
             }
             break;
         case WM_KEYDOWN:
+            if (id == IDC_EVENTS && GetKeyState(VK_CONTROL) < 0 && (w == 'C' || w == 'A')) {
+                if (w == 'C') self->copy_events(false);
+                else SendMessageW(h, LB_SETSEL, TRUE, -1);
+                self->update_buttons();
+                return 0;
+            }
             if (id == IDC_RULE_EDIT && w == VK_RETURN) {
                 PostMessageW(self->hwnd_, WM_COMMAND, MAKEWPARAM(IDC_RULE_ADD, BN_CLICKED), 0);
                 return 0;
@@ -716,10 +728,13 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             pages_[2] = {IDC_IFACES, IDC_TRUST, IDC_UNTRUST, IDC_REFRESH, IDC_PROXY_TRUST, IDC_PROXY_UNTRUST, IDC_STRICT};
 
             HWND lb = add(L"LISTBOX",
-                          LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | LBS_NOSEL | WS_VSCROLL,
+                          LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL |
+                              LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP,
                           IDC_EVENTS);
             SetWindowTheme(lb, L"DarkMode_Explorer", nullptr);
-            pages_[3] = {IDC_EVENTS};
+            add_button(IDC_COPY, Kind::Secondary, S::CopyBtn, L"\xE8C8");
+            add_button(IDC_COPY_ALL, Kind::Secondary, S::CopyAllBtn, L"\xE8C8");
+            pages_[3] = {IDC_EVENTS, IDC_COPY, IDC_COPY_ALL};
 
             add_button(IDC_ELEVATE, Kind::Primary, S::UnlockBtn, L"\xE785");
             edit_only_ = {IDC_RULE_EDIT,  IDC_RULE_SUBDOMAINS, IDC_RULE_ADD,    IDC_RULE_TOGGLE,  IDC_RULE_REMOVE,
@@ -832,10 +847,28 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             SetBkColor(dc, kCard);
             return reinterpret_cast<LRESULT>(br_card_);
         }
+        case WM_CONTEXTMENU:
+            if (reinterpret_cast<HWND>(w) == c_[IDC_EVENTS]) {
+                POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+                if (pt.x == -1) GetCursorPos(&pt);  // keyboard menu key
+                show_events_menu(pt);
+                return 0;
+            }
+            break;
         case WM_COMMAND:
+            if (LOWORD(w) == IDC_EVENTS && HIWORD(w) == LBN_SELCHANGE) update_buttons();
             on_command(LOWORD(w), HIWORD(w));
             return 0;
         case WM_TIMER:
+            if (w == kTimerCopied) {
+                KillTimer(hwnd_, kTimerCopied);
+                buttons_[IDC_COPY].label = S::CopyBtn;
+                buttons_[IDC_COPY_ALL].label = S::CopyAllBtn;
+                buttons_[IDC_COPY].glyph = buttons_[IDC_COPY_ALL].glyph = L"\xE8C8";
+                InvalidateRect(c_[IDC_COPY], nullptr, FALSE);
+                InvalidateRect(c_[IDC_COPY_ALL], nullptr, FALSE);
+                return 0;
+            }
             ++tick_;
             reload_state_if_changed();
             refresh_status(false);
@@ -973,6 +1006,7 @@ void MainWindow::layout() {
         int bottom = c.bottom - (editable_ ? bh + gap : 0);
         rules_card_ = RECT{c.left, top, c.right, bottom};
         place(IDC_RULES, c.left + s(8), top + s(8), cw - s(16), bottom - top - s(16));
+        fit_columns(IDC_RULES, {36, 40, 24});
         int rx = c.right - button_width(IDC_RULE_REMOVE);
         place(IDC_RULE_REMOVE, rx, c.bottom - bh, button_width(IDC_RULE_REMOVE), bh, kMain);
         place(IDC_RULE_TOGGLE, rx - s(8) - button_width(IDC_RULE_TOGGLE), c.bottom - bh, button_width(IDC_RULE_TOGGLE),
@@ -997,6 +1031,7 @@ void MainWindow::layout() {
         int row_y = cards_top - gap - bh;
         ifaces_card_ = RECT{c.left, y, c.right, row_y - s(12)};
         place(IDC_IFACES, c.left + s(8), y + s(8), cw - s(16), std::max(s(60), row_y - s(12) - y - s(16)));
+        fit_columns(IDC_IFACES, {17, 31, 12, 9, 18, 13});
         int x = c.left;
         place(IDC_TRUST, x, row_y, button_width(IDC_TRUST), bh, kMain);
         x += button_width(IDC_TRUST) + s(8);
@@ -1010,8 +1045,12 @@ void MainWindow::layout() {
     }
 
     // Activity
-    events_card_ = RECT{c.left, y, c.right, c.bottom};
-    place(IDC_EVENTS, c.left + s(8), y + s(8), cw - s(16), c.bottom - y - s(16));
+    int eb = c.bottom - bh - gap;
+    events_card_ = RECT{c.left, y, c.right, eb};
+    place(IDC_EVENTS, c.left + s(8), y + s(8), cw - s(16), eb - y - s(16));
+    int caw = button_width(IDC_COPY_ALL), cw1 = button_width(IDC_COPY);
+    place(IDC_COPY_ALL, c.right - caw, c.bottom - bh, caw, bh, kMain);
+    place(IDC_COPY, c.right - caw - s(8) - cw1, c.bottom - bh, cw1, bh, kMain);
 
     ReleaseDC(hwnd_, dc);
 }
@@ -1314,6 +1353,8 @@ void MainWindow::draw_event(const DRAWITEMSTRUCT* d) {
     if (d->itemID == static_cast<UINT>(-1)) return;
     RECT r = d->rcItem;
     fill(d->hDC, r, kCard);
+    if (d->itemState & ODS_SELECTED)
+        round_rect(d->hDC, RECT{r.left + 2, r.top + 1, r.right - 2, r.bottom - 1}, s(4), kSelected);
     if (d->itemID >= events_.size()) return;
     std::wstring line = W(events_[d->itemID]);
     std::wstring time, msg = line;
@@ -1365,6 +1406,62 @@ LRESULT MainWindow::list_custom_draw(NMLVCUSTOMDRAW* cd) {
         }
     }
     return CDRF_DODEFAULT;
+}
+
+// Columns keep their share of the list's width as the window is resized.
+void MainWindow::fit_columns(int id, std::initializer_list<int> percent) {
+    HWND lv = c_[id];
+    RECT rc;
+    GetClientRect(lv, &rc);
+    int width = rc.right - rc.left, used = 0, i = 0, n = static_cast<int>(percent.size());
+    for (int p : percent) {
+        int w = i == n - 1 ? width - used : width * p / 100;
+        ListView_SetColumnWidth(lv, i++, std::max(w, 0));
+        used += w;
+    }
+}
+
+void copy_to_clipboard(HWND owner, const std::wstring& t) {
+    if (!OpenClipboard(owner)) return;
+    EmptyClipboard();
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (t.size() + 1) * sizeof(wchar_t))) {
+        memcpy(GlobalLock(mem), t.c_str(), (t.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(mem);
+        if (!SetClipboardData(CF_UNICODETEXT, mem)) GlobalFree(mem);
+    }
+    CloseClipboard();
+}
+
+void MainWindow::copy_events(bool all) {
+    HWND lb = c_[IDC_EVENTS];
+    std::wstring out;
+    for (std::size_t i = 0; i < events_.size(); ++i)
+        if (all || SendMessageW(lb, LB_GETSEL, i, 0) > 0) out += W(events_[i]) + L"\r\n";
+    if (out.empty()) return;
+    copy_to_clipboard(hwnd_, out);
+    int id = all ? IDC_COPY_ALL : IDC_COPY;
+    buttons_[id].label = S::Copied;
+    buttons_[id].glyph = L"\xE73E";
+    InvalidateRect(c_[id], nullptr, FALSE);
+    SetTimer(hwnd_, kTimerCopied, 1500, nullptr);
+}
+
+void MainWindow::show_events_menu(POINT pt) {
+    HWND lb = c_[IDC_EVENTS];
+    bool any = SendMessageW(lb, LB_GETSELCOUNT, 0, 0) > 0;
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING | (any ? 0 : MF_GRAYED), 1, (std::wstring(tr(S::CopyBtn)) + L"\tCtrl+C").c_str());
+    AppendMenuW(menu, MF_STRING, 2, tr(S::CopyAllBtn));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, 3, (std::wstring(tr(S::SelectAll)) + L"\tCtrl+A").c_str());
+    UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
+    DestroyMenu(menu);
+    if (cmd == 1) copy_events(false);
+    if (cmd == 2) copy_events(true);
+    if (cmd == 3) {
+        SendMessageW(lb, LB_SETSEL, TRUE, -1);
+        update_buttons();
+    }
 }
 
 // --- Data ---
@@ -1465,6 +1562,7 @@ void MainWindow::fill_rules() {
         ++row;
     }
     SendMessageW(lv, WM_SETREDRAW, TRUE, 0);
+    fit_columns(IDC_RULES, {36, 40, 24});
     update_buttons();
 }
 
@@ -1494,6 +1592,7 @@ void MainWindow::fill_network() {
         ++row;
     }
     SendMessageW(lv, WM_SETREDRAW, TRUE, 0);
+    fit_columns(IDC_IFACES, {17, 31, 12, 9, 18, 13});
     update_buttons();
 }
 
@@ -1521,22 +1620,44 @@ void MainWindow::refresh_events() {
     std::int64_t st = app::file_stamp(app::events_file_path());
     if (st == events_stamp_) return;
     events_stamp_ = st;
-    events_ = read_event_tail(500);
     HWND lb = c_[IDC_EVENTS];
+    // Keep the user's selection and scroll position; follow new lines only when at the bottom.
+    std::vector<std::string> selected;
+    for (std::size_t i = 0; i < events_.size(); ++i)
+        if (SendMessageW(lb, LB_GETSEL, i, 0) > 0) selected.push_back(events_[i]);
+    RECT rc;
+    GetClientRect(lb, &rc);
+    int per_page = std::max(1, static_cast<int>(rc.bottom / std::max(1, s(28))));
+    int top = static_cast<int>(SendMessageW(lb, LB_GETTOPINDEX, 0, 0));
+    bool at_bottom = events_.empty() || top + per_page >= static_cast<int>(events_.size());
+    std::string top_line = top >= 0 && top < static_cast<int>(events_.size()) ? events_[top] : "";
+
+    events_ = read_event_tail(500);
     SendMessageW(lb, WM_SETREDRAW, FALSE, 0);
     SendMessageW(lb, LB_RESETCONTENT, 0, 0);
-    for (const auto& l : events_) SendMessageW(lb, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(W(l).c_str()));
-    SendMessageW(lb, LB_SETTOPINDEX, events_.empty() ? 0 : events_.size() - 1, 0);
+    int new_top = 0;
+    for (std::size_t i = 0; i < events_.size(); ++i) {
+        SendMessageW(lb, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(W(events_[i]).c_str()));
+        if (std::find(selected.begin(), selected.end(), events_[i]) != selected.end())
+            SendMessageW(lb, LB_SETSEL, TRUE, static_cast<LPARAM>(i));
+        if (!top_line.empty() && events_[i] == top_line) new_top = static_cast<int>(i);
+    }
+    int last = events_.empty() ? 0 : static_cast<int>(events_.size()) - 1;
+    SendMessageW(lb, LB_SETTOPINDEX, at_bottom ? last : new_top, 0);
     SendMessageW(lb, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(lb, nullptr, FALSE);
     if (page_ == 3) {
         ShowWindow(lb, events_.empty() ? SW_HIDE : SW_SHOWNA);
         InvalidateRect(hwnd_, &events_card_, FALSE);
     }
+    update_buttons();
 }
 
 void MainWindow::update_buttons() {
-    if (!editable_ || c_.empty()) return;
+    if (c_.empty()) return;
+    EnableWindow(c_[IDC_COPY], SendMessageW(c_[IDC_EVENTS], LB_GETSELCOUNT, 0, 0) > 0);
+    EnableWindow(c_[IDC_COPY_ALL], !events_.empty());
+    if (!editable_) return;
     bool rule = selected_rule().has_value();
     EnableWindow(c_[IDC_RULE_TOGGLE], rule);
     EnableWindow(c_[IDC_RULE_REMOVE], rule);
@@ -1610,6 +1731,12 @@ void MainWindow::on_command(int id, int code) {
         case IDC_ELEVATE:
             // The elevated copy replaces this window; the tray icon stays.
             if (run_elevated(L"--settings", false)) DestroyWindow(hwnd_);
+            return;
+        case IDC_COPY:
+            copy_events(false);
+            return;
+        case IDC_COPY_ALL:
+            copy_events(true);
             return;
         case IDC_REFRESH:
             start_network_refresh();

@@ -4,6 +4,7 @@
 
 #include "gui/common.hpp"
 #include "gui/i18n.hpp"
+#include "ipsb_version.h"
 #include "platform/windows/win_util.hpp"
 
 #include <shellapi.h>
@@ -160,6 +161,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (answer != IDYES) return 0;
         auto rc = run_elevated(L"--install");
         return rc ? static_cast<int>(*rc) : 1;
+    }
+    // Opened from a downloaded setup file while a copy is installed: upgrade it,
+    // or hand over to the installed copy, never run alongside it.
+    if (lstrcmpiW(self_path().c_str(), installed_exe().c_str()) != 0) {
+        std::wstring installed = installed_version();
+        if (installed != IPSB_VERSION_W) {
+            int answer = MessageBoxW(nullptr, trf(S::UpgradePrompt, installed.empty() ? L"?" : installed,
+                                                  IPSB_VERSION_W).c_str(),
+                                     kProductName, MB_YESNO | MB_ICONQUESTION);
+            if (answer == IDYES) {
+                auto rc = run_elevated(L"--install");
+                return rc ? static_cast<int>(*rc) : 1;
+            }
+        }
+        if (GetFileAttributesW(installed_exe().c_str()) != INVALID_FILE_ATTRIBUTES) {
+            ShellExecuteW(nullptr, L"open", installed_exe().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
     }
     return run_ui(true, true, is_elevated());
 }

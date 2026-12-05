@@ -140,6 +140,15 @@ void launch_unelevated(const std::wstring& exe) {
 
 bool is_installed() { return query_service() != ServiceState::NotInstalled; }
 
+std::wstring installed_version() {
+    wchar_t buf[64]{};
+    DWORD size = sizeof buf;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, kUninstallKey, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, buf, &size) !=
+        ERROR_SUCCESS)
+        return {};
+    return buf;
+}
+
 int install(bool quiet) {
     if (!is_elevated()) {
         auto rc = run_elevated(quiet ? L"--install --quiet" : L"--install");

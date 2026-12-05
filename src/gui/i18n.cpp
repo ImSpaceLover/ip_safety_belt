@@ -140,6 +140,11 @@ const Table kEnglish = {
     {S::UninstallDesc, L"Remove IP Safety Belt from this PC, with its service, settings and logs."},
     {S::UninstallBtn, L"Uninstall…"},
     {S::UninstallPurgeConfirm, L"Uninstall IP Safety Belt and delete all its files?\n\nThe service, domains, trusted networks, settings and logs are removed. Domains will no longer be blocked."},
+    {S::CopyBtn, L"Copy selected"},
+    {S::CopyAllBtn, L"Copy all"},
+    {S::SelectAll, L"Select all"},
+    {S::Copied, L"Copied"},
+    {S::UpgradePrompt, L"IP Safety Belt {0} is installed.\n\nInstall version {1} instead? Your settings are kept."},
 };
 
 const Table kRussian = {
@@ -266,6 +271,11 @@ const Table kRussian = {
     {S::UninstallDesc, L"Удалить IP Safety Belt с этого компьютера вместе со службой, настройками и журналами."},
     {S::UninstallBtn, L"Удалить…"},
     {S::UninstallPurgeConfirm, L"Удалить IP Safety Belt и все его файлы?\n\nБудут удалены служба, домены, доверенные сети, настройки и журналы. Домены перестанут блокироваться."},
+    {S::CopyBtn, L"Копировать выбранное"},
+    {S::CopyAllBtn, L"Копировать всё"},
+    {S::SelectAll, L"Выделить всё"},
+    {S::Copied, L"Скопировано"},
+    {S::UpgradePrompt, L"Установлена версия IP Safety Belt {0}.\n\nУстановить вместо неё версию {1}? Настройки сохранятся."},
 };
 
 const Table kUkrainian = {
@@ -392,6 +402,11 @@ const Table kUkrainian = {
     {S::UninstallDesc, L"Видалити IP Safety Belt з цього комп’ютера разом зі службою, налаштуваннями та журналами."},
     {S::UninstallBtn, L"Видалити…"},
     {S::UninstallPurgeConfirm, L"Видалити IP Safety Belt і всі його файли?\n\nБуде видалено службу, домени, довірені мережі, налаштування та журнали. Домени більше не блокуватимуться."},
+    {S::CopyBtn, L"Копіювати вибране"},
+    {S::CopyAllBtn, L"Копіювати все"},
+    {S::SelectAll, L"Виділити все"},
+    {S::Copied, L"Скопійовано"},
+    {S::UpgradePrompt, L"Встановлено версію IP Safety Belt {0}.\n\nВстановити замість неї версію {1}? Налаштування збережуться."},
 };
 
 const Table kGerman = {
@@ -521,6 +536,11 @@ const Table kGerman = {
     {S::UninstallDesc, L"IP Safety Belt mit Dienst, Einstellungen und Protokollen von diesem PC entfernen."},
     {S::UninstallBtn, L"Deinstallieren…"},
     {S::UninstallPurgeConfirm, L"IP Safety Belt deinstallieren und alle Dateien löschen?\n\nDienst, Domains, vertrauenswürdige Netzwerke, Einstellungen und Protokolle werden entfernt. Domains werden nicht mehr blockiert."},
+    {S::CopyBtn, L"Auswahl kopieren"},
+    {S::CopyAllBtn, L"Alles kopieren"},
+    {S::SelectAll, L"Alles auswählen"},
+    {S::Copied, L"Kopiert"},
+    {S::UpgradePrompt, L"IP Safety Belt {0} ist installiert.\n\nStattdessen Version {1} installieren? Ihre Einstellungen bleiben erhalten."},
 };
 
 const Table kSpanish = {
@@ -649,6 +669,11 @@ const Table kSpanish = {
     {S::UninstallDesc, L"Quita IP Safety Belt de este equipo, con su servicio, configuración y registros."},
     {S::UninstallBtn, L"Desinstalar…"},
     {S::UninstallPurgeConfirm, L"¿Desinstalar IP Safety Belt y borrar todos sus archivos?\n\nSe eliminan el servicio, los dominios, las redes de confianza, la configuración y los registros. Los dominios dejarán de bloquearse."},
+    {S::CopyBtn, L"Copiar selección"},
+    {S::CopyAllBtn, L"Copiar todo"},
+    {S::SelectAll, L"Seleccionar todo"},
+    {S::Copied, L"Copiado"},
+    {S::UpgradePrompt, L"IP Safety Belt {0} está instalado.\n\n¿Instalar la versión {1} en su lugar? Se conserva tu configuración."},
 };
 
 const Table kFrench = {
@@ -776,6 +801,11 @@ const Table kFrench = {
     {S::UninstallDesc, L"Supprime IP Safety Belt de ce PC, avec son service, ses paramètres et ses journaux."},
     {S::UninstallBtn, L"Désinstaller…"},
     {S::UninstallPurgeConfirm, L"Désinstaller IP Safety Belt et supprimer tous ses fichiers ?\n\nLe service, les domaines, les réseaux approuvés, les paramètres et les journaux sont supprimés. Les domaines ne seront plus bloqués."},
+    {S::CopyBtn, L"Copier la sélection"},
+    {S::CopyAllBtn, L"Tout copier"},
+    {S::SelectAll, L"Tout sélectionner"},
+    {S::Copied, L"Copié"},
+    {S::UpgradePrompt, L"IP Safety Belt {0} est installé.\n\nInstaller la version {1} à la place ? Vos paramètres sont conservés."},
 };
 
 const Table kChinese = {
@@ -899,6 +929,11 @@ const Table kChinese = {
     {S::UninstallDesc, L"从此电脑删除 IP Safety Belt 及其服务、设置和日志。"},
     {S::UninstallBtn, L"卸载…"},
     {S::UninstallPurgeConfirm, L"要卸载 IP Safety Belt 并删除其所有文件吗？\n\n服务、域名、受信任的网络、设置和日志都将被删除。域名将不再被拦截。"},
+    {S::CopyBtn, L"复制所选"},
+    {S::CopyAllBtn, L"全部复制"},
+    {S::SelectAll, L"全选"},
+    {S::Copied, L"已复制"},
+    {S::UpgradePrompt, L"已安装 IP Safety Belt {0}。\n\n要改为安装版本 {1} 吗？你的设置会保留。"},
 };
 
 constexpr wchar_t kPrefKey[] = L"Software\\IpSafetyBelt";

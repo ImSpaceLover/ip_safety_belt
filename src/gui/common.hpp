@@ -40,6 +40,7 @@ bool service_autostart();
 int install(bool quiet);
 int uninstall(bool quiet, bool purge);
 bool is_installed();
+std::wstring installed_version();  // "" if unknown
 bool set_autostart(bool on, std::string* error);  // elevated
 bool start_service(std::string* error);           // elevated
 
