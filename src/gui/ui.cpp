@@ -503,6 +503,7 @@ private:
     std::int64_t events_stamp_ = -2;
     std::optional<std::uint64_t> v4_;
     bool net_busy_ = false;
+    bool elevating_ = false;  // an elevated --autostart/--start-service is running
     bool net_loaded_ = false;
     int tick_ = 0;
     std::vector<bool> rule_enabled_;
@@ -854,6 +855,7 @@ LRESULT MainWindow::handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_STATUS_NOW:
+            elevating_ = false;
             refresh_status(true);
             return 0;
         case WM_CLOSE:
@@ -1360,15 +1362,18 @@ void MainWindow::refresh_status(bool force) {
     status_ = std::move(st);
     status_key_ = key;
     Button& pause = buttons_[IDC_PAUSE];
+    S old_label = pause.label;
     bool paused = status_.level == Level::Paused;
     bool stopped = status_.service == ServiceState::Stopped;
     pause.label = stopped ? S::StartSvcBtn : paused ? S::ResumeBtn : S::PauseBtn;
     pause.kind = stopped || paused ? Kind::Primary : Kind::Secondary;
     pause.glyph = stopped || paused ? L"\xE768" : L"\xE769";
-    EnableWindow(c_[IDC_PAUSE], stopped || (status_.service == ServiceState::Running && status_.engine));
+    EnableWindow(c_[IDC_PAUSE],
+                 !elevating_ && (stopped || (status_.service == ServiceState::Running && status_.engine)));
     SetWindowTextW(c_[IDC_PAUSE], tr(pause.label));
-    set_on(IDC_AUTOSTART, status_.autostart);
-    EnableWindow(c_[IDC_AUTOSTART], status_.service != ServiceState::NotInstalled);
+    if (!elevating_) set_on(IDC_AUTOSTART, status_.autostart);
+    EnableWindow(c_[IDC_AUTOSTART], !elevating_ && status_.service != ServiceState::NotInstalled);
+    if (pause.label != old_label) layout_changed = true;
     if (layout_changed) layout();
     InvalidateRect(c_[IDC_PAUSE], nullptr, FALSE);
     if (page_ == 0) InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1557,6 +1562,9 @@ void MainWindow::on_command(int id, int code) {
     switch (id) {
         case IDC_PAUSE:
             if (status_.service == ServiceState::Stopped) {
+                elevating_ = true;
+                EnableWindow(c_[IDC_PAUSE], FALSE);
+                EnableWindow(c_[IDC_AUTOSTART], FALSE);
                 HWND h = hwnd_;
                 std::thread([h] {
                     run_elevated(L"--start-service");
@@ -1568,7 +1576,10 @@ void MainWindow::on_command(int id, int code) {
             return;
         case IDC_AUTOSTART: {
             bool on = !buttons_[id].on;
-            set_on(id, on);  // the next status refresh shows the real setting
+            set_on(id, on);  // the refresh after the elevated run shows the real setting
+            elevating_ = true;
+            EnableWindow(c_[IDC_PAUSE], FALSE);
+            EnableWindow(c_[IDC_AUTOSTART], FALSE);
             HWND h = hwnd_;
             std::thread([on, h] {
                 run_elevated(on ? L"--autostart on" : L"--autostart off");
