@@ -328,6 +328,8 @@ jobs:
           Write-Host "service restarted after being killed and blocks again"
           Shot "after-restart"
           Events | Select-Object -Last 40
+          if (-not (Events | Select-String 'previous run did not stop cleanly' -Quiet)) { throw "the forced kill was not reported after the restart" }
+          if (Events | Select-String 'FATAL' -Quiet) { throw "the service crashed by itself" }
 
           # Start with Windows off: manual start, no tray at sign-in; then start it and switch back on.
           $run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'

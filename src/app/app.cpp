@@ -8,8 +8,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <condition_variable>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 #include "core/dns_message.hpp"
 #include "core/policy.hpp"
@@ -201,6 +203,10 @@ void EngineControl::request_stop() {
     if (auto* m = monitor_.load()) m->wake();
 }
 
+void EngineControl::wake() {
+    if (auto* m = monitor_.load()) m->wake();
+}
+
 void EngineControl::attach(win::NetworkMonitor* m) {
     monitor_ = m;
     if (m && stop_) m->wake();
@@ -271,6 +277,57 @@ std::optional<EngineStatus> parse_status(const std::string& text) {
     return s;
 }
 
+namespace {
+
+std::string ms_text(Clock::duration d) {
+    return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(d).count()) + " ms";
+}
+
+std::string duration_text(std::int64_t seconds) {
+    std::int64_t h = seconds / 3600, m = seconds % 3600 / 60, s = seconds % 60;
+    if (h) return std::to_string(h) + "h " + std::to_string(m) + "m";
+    if (m) return std::to_string(m) + "m " + std::to_string(s) + "s";
+    return std::to_string(s) + "s";
+}
+
+std::string join_addresses(const std::vector<IpAddress>& v) {
+    std::string out;
+    for (const auto& a : v) out += (out.empty() ? "" : ", ") + a.to_string();
+    return out.empty() ? "none" : out;
+}
+
+// One line per interface that is up, with what matters for trust and routing.
+std::string describe_network(const NetworkSnapshot& snap, const TrustStore& trust) {
+    std::string out;
+    for (const auto& i : snap.interfaces) {
+        if (!i.oper_up || i.if_type == 24) continue;  // 24 = software loopback
+        std::string line = "  " + i.alias + " [" + i.description + "]";
+        if (i.default_route_v4) line += " default-v4";
+        if (i.default_route_v6) line += " default-v6";
+        switch (trust.check(i)) {
+            case TrustStore::Check::Trusted: line += " TRUSTED"; break;
+            case TrustStore::Check::IdentityMismatch: line += " trusted-but-identity-changed"; break;
+            default: break;
+        }
+        if (!i.dns_servers.empty()) line += " dns " + join_addresses(i.dns_servers);
+        out += line + "\n";
+    }
+    if (!out.empty()) out.pop_back();
+    return out;
+}
+
+std::string what_of(std::exception_ptr p) {
+    try {
+        if (p) std::rethrow_exception(p);
+    } catch (const std::exception& e) {
+        return e.what();
+    } catch (...) {
+    }
+    return "unknown exception";
+}
+
+}  // namespace
+
 int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& control, const LogSink& log_sink,
                     const StatusSink& status_sink) {
     auto log = [&](const std::string& line) { log_sink(line); };
@@ -281,7 +338,7 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
     cache_opt.stale_grace = std::chrono::hours(24);
     ctx.dns = DnsAttributionCache(cache_opt);
 
-    std::mutex m;  // guards ctx (dns, snapshot, state), wfp, stabilizer
+    std::mutex m;  // guards ctx (dns, snapshot, state), wfp, stabilizer, status
     std::mutex upstream_mutex;
     std::vector<IpAddress> upstreams;
     win::NetworkMonitor monitor;
@@ -307,10 +364,14 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
         EnforcementPlan plan = build_enforcement_plan(in, &permitted);
         PlanDiff diff;
         std::string e;
+        auto t0 = Clock::now();
         if (!wfp.apply(plan.entries, &diff, &e)) {
-            log("error: " + e);
+            log("error: WFP update failed [" + std::string(trigger) + "]: " + e);
+            status.last_error = e;
             return;
         }
+        if (Clock::now() - t0 > std::chrono::seconds(1))
+            log("slow: WFP update took " + ms_text(Clock::now() - t0) + " [" + trigger + "]");
         for (const auto& x : diff.added) log(std::string("+ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
         for (const auto& x : diff.changed) log(std::string("~ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
         for (const auto& x : diff.removed) log("- " + x.address.to_string() + " (" + x.domain + ") unblocked");
@@ -328,8 +389,14 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
         for (const auto& x : report.errors) log("error: " + x);
     };
 
-    auto publish = [&] {
-        if (!status_sink) return;
+    // The status file is written by the main loop and, while the loop is
+    // busy, refreshed by the heartbeat so the app does not show a false
+    // "Not protected". `published_mutex` guards the last copy.
+    std::mutex published_mutex;
+    EngineStatus published;
+    std::atomic<std::int64_t> loop_alive_unix{now_unix()};
+
+    auto publish = [&] {  // caller holds `m`
         status.connection = summary_now ? describe(summary_now->status) : "";
         status.trusted_path = (summary_now && (summary_now->status == ConnectionStatus::TrustedVpnActive ||
                                                summary_now->status == ConnectionStatus::TrustedVpnPartial ||
@@ -344,9 +411,13 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
         status.filtering_enabled = ctx.state.settings.filtering_enabled;
         status.strict = ctx.state.settings.ambiguous_domain == UncertaintyPolicy::Block;
         status.updated_unix = now_unix();
-        status_sink(status);
+        loop_alive_unix = status.updated_unix;
+        std::lock_guard<std::mutex> pl(published_mutex);
+        published = status;
+        if (status_sink) status_sink(published);
     };
 
+    log("Engine: starting network monitor and WFP session");
     if (!monitor.start(&err) || !wfp.open(&err)) {
         log("error: " + err);
         status.running = false;
@@ -358,20 +429,26 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
 
     bool etw_ok = etw.start(
         [&](const win::DnsObservation& o) {
-            {
-                std::lock_guard<std::mutex> lock(m);
-                ctx.dns.ingest(o.message, Clock::now(), "etw-dns-client");
+            try {
+                {
+                    std::lock_guard<std::mutex> lock(m);
+                    ctx.dns.ingest(o.message, Clock::now(), "etw-dns-client");
+                }
+                monitor.wake();
+            } catch (...) {
+                log("error: passive DNS event for " + o.query_name + " failed: " + what_of(std::current_exception()));
             }
-            monitor.wake();
         },
         std::chrono::seconds(600), &err);
     if (!etw_ok) log("warning: passive DNS unavailable: " + err);
 
     {
         std::lock_guard<std::mutex> lock(m);
-        refresh_snapshot(ctx);
+        if (!refresh_snapshot(ctx, &err)) log("error: network snapshot failed: " + err);
         std::lock_guard<std::mutex> ul(upstream_mutex);
         upstreams = pick_upstreams(ctx);
+        log("Network at start:\n" + describe_network(ctx.snapshot, ctx.state.trust));
+        log("DNS gate upstreams: " + join_addresses(upstreams));
     }
 
     // Start the DNS gate first: rules left over from a crashed run already
@@ -384,32 +461,77 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
                 return upstreams;
             },
             [&](const std::vector<std::uint8_t>& response) {
-                auto msg = parse_dns_message(response.data(), response.size());
-                if (!msg) return;
-                std::lock_guard<std::mutex> lock(m);
-                ctx.dns.ingest(*msg, Clock::now(), "dns-gate");
-                std::string qname = msg->questions.empty() ? std::string("?") : msg->questions[0].name;
-                enforce_now(("dns-gate " + qname).c_str());
-                std::size_t n = 0;
-                for (const auto& a : msg->answers) n += a.address ? 1 : 0;
-                log("gate answered " + qname + " (" + std::to_string(n) + " addresses) after committing filters");
+                try {
+                    auto msg = parse_dns_message(response.data(), response.size());
+                    if (!msg) return;
+                    std::lock_guard<std::mutex> lock(m);
+                    ctx.dns.ingest(*msg, Clock::now(), "dns-gate");
+                    std::string qname = msg->questions.empty() ? std::string("?") : msg->questions[0].name;
+                    enforce_now(("dns-gate " + qname).c_str());
+                    std::size_t n = 0;
+                    for (const auto& a : msg->answers) n += a.address ? 1 : 0;
+                    log("gate answered " + qname + " (" + std::to_string(n) + " addresses) after committing filters");
+                } catch (...) {
+                    log("error: DNS gate reply handling failed: " + what_of(std::current_exception()));
+                }
             },
-            &err);
+            [&](const std::string& line) { log("DNS gate: " + line); }, &err);
         if (!gate_ok) log("warning: synchronous DNS gate unavailable (" + err + ")");
     }
 
-    // Seed rule domains (outside `m`), block, cut.
-    {
+    auto rule_names = [&](bool with_www) {
         std::vector<std::string> names;
+        std::lock_guard<std::mutex> lock(m);
+        for (const auto& r : ctx.state.rules.all()) {
+            if (!r.enabled) continue;
+            names.push_back(r.domain);
+            if (with_www) names.push_back("www." + r.domain);
+        }
+        return names;
+    };
+
+    // Resolves names through the system resolver WITHOUT holding `m` (with the
+    // DNS gate active the queries come back to our own forwarder, which needs
+    // `m`), then records the answers. Logs failures only when they change.
+    std::string last_resolve_failures;
+    auto resolve_names = [&](const std::vector<std::string>& names, const char* why) {
+        auto t0 = Clock::now();
+        std::vector<DnsMessage> answers(names.size());
+        std::string failures;
+        int failed = 0;
+        for (std::size_t k = 0; k < names.size() && !control.stop_requested(); ++k) {
+            auto q0 = Clock::now();
+            std::string e;
+            win::resolve_with_system(names[k], answers[k], &e);
+            auto took = Clock::now() - q0;
+            if (!e.empty()) {
+                ++failed;
+                failures += "\n  " + names[k] + ": " + e;
+            }
+            if (took > std::chrono::seconds(2)) failures += "\n  " + names[k] + ": slow (" + ms_text(took) + ")";
+        }
         {
             std::lock_guard<std::mutex> lock(m);
-            for (const auto& r : ctx.state.rules.all())
-                if (r.enabled) names.insert(names.end(), {r.domain, "www." + r.domain});
+            for (const auto& msg : answers) ctx.dns.ingest(msg, Clock::now(), "system-resolver");
+            ctx.dns.expire(Clock::now());
         }
-        std::vector<DnsMessage> answers(names.size());
-        for (std::size_t k = 0; k < names.size(); ++k) win::resolve_with_system(names[k], answers[k], nullptr);
+        std::string summary = failures.empty() ? std::string()
+                                                : std::to_string(failed) + " of " + std::to_string(names.size()) +
+                                                      " lookups failed" + failures;
+        if (summary != last_resolve_failures) {
+            log(summary.empty() ? std::string("Resolver: all rule domains resolve again")
+                                : "warning: resolver (" + std::string(why) + "): " + summary);
+            last_resolve_failures = summary;
+        }
+        if (Clock::now() - t0 > std::chrono::seconds(5))
+            log("slow: resolving " + std::to_string(names.size()) + " rule domains took " + ms_text(Clock::now() - t0) +
+                " (" + why + ")");
+    };
+
+    // Seed rule domains, block, cut.
+    resolve_names(rule_names(true), "start");
+    {
         std::lock_guard<std::mutex> lock(m);
-        for (const auto& msg : answers) ctx.dns.ingest(msg, Clock::now(), "system-resolver");
         enforce_now("start");
     }
 
@@ -432,79 +554,195 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
         publish();
     }
 
+    // Background work that must never hold up the main loop:
+    //  - re-resolving rule domains every 60 s (DNS can take many seconds when
+    //    the network is changing, the VPN is reconnecting or after sleep);
+    //  - the heartbeat that keeps the status file fresh and reports a stuck loop.
+    std::mutex bg_mutex;
+    std::condition_variable bg_cv;
+    bool bg_stop = false, resolve_now = false;
+    std::thread resolver([&] {
+        std::unique_lock<std::mutex> lk(bg_mutex);
+        while (!bg_stop) {
+            bg_cv.wait_for(lk, std::chrono::seconds(60), [&] { return bg_stop || resolve_now; });
+            if (bg_stop) break;
+            resolve_now = false;
+            lk.unlock();
+            try {
+                resolve_names(rule_names(false), "periodic");
+                monitor.wake();
+            } catch (...) {
+                log("error: background resolve failed: " + what_of(std::current_exception()));
+            }
+            lk.lock();
+        }
+    });
+    std::atomic<const char*> step{"idle"};
+    std::thread heartbeat([&] {
+        std::unique_lock<std::mutex> lk(bg_mutex);
+        std::int64_t warned_at = 0;
+        auto last_alive_log = Clock::now();
+        while (!bg_stop) {
+            bg_cv.wait_for(lk, std::chrono::seconds(3), [&] { return bg_stop; });
+            if (bg_stop) break;
+            lk.unlock();
+            try {
+                std::int64_t now = now_unix(), behind = now - loop_alive_unix.load();
+                if (behind >= 10 && behind / 10 != warned_at / 10) {
+                    warned_at = behind;
+                    log("warning: main loop busy for " + std::to_string(behind) + " s in step '" + step.load() + "'");
+                } else if (behind < 10) {
+                    warned_at = 0;
+                }
+                // Keep the status fresh while the loop is merely slow; let it go
+                // stale after 2 minutes so a real hang still shows in the app.
+                if (behind >= 4 && behind < 120 && status_sink) {
+                    std::lock_guard<std::mutex> pl(published_mutex);
+                    EngineStatus s = published;
+                    s.updated_unix = now;
+                    status_sink(s);
+                }
+                if (Clock::now() - last_alive_log >= std::chrono::minutes(10)) {
+                    last_alive_log = Clock::now();
+                    std::lock_guard<std::mutex> pl(published_mutex);
+                    log("Alive: up " + duration_text(now - published.started_unix) + ", " +
+                        std::to_string(published.blocked_addresses) + " addresses, " +
+                        std::to_string(published.filters) + " filters, gate " + std::to_string(forwarder.queries()) +
+                        " queries / " + std::to_string(forwarder.failures()) + " upstream failures, " +
+                        std::to_string(published.connections_cut) + " connections cut");
+                }
+            } catch (...) {
+            }
+            lk.lock();
+        }
+    });
+
     std::optional<ConnectionStatus> last_status;
-    auto next_seed = Clock::now() + std::chrono::seconds(60);
+    std::string last_network = [&] {
+        std::lock_guard<std::mutex> lock(m);
+        return describe_network(ctx.snapshot, ctx.state.trust);
+    }();
+    std::vector<IpAddress> last_upstreams = upstreams;
+    std::uint64_t last_gate_failures = 0;
+    bool snapshot_failing = false;
     auto deadline = Clock::now() + std::chrono::seconds(opt.seconds > 0 ? opt.seconds : 365 * 24 * 3600);
     std::int64_t stamp = file_stamp(ctx.state_path);
 
     while (!control.stop_requested() && Clock::now() < deadline) {
-        auto now = Clock::now();
-        auto wake_at = std::min(next_seed, now + std::chrono::seconds(2));
-        {
-            std::lock_guard<std::mutex> lock(m);
-            if (auto t = stabilizer.next_change(now)) wake_at = std::min(wake_at, *t);
-        }
-        auto timeout = std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(wake_at - now),
-                                  std::chrono::milliseconds(20), std::chrono::milliseconds(2000));
-        bool changed = monitor.wait(timeout) > 0;
-        if (control.stop_requested()) break;
-
-        // Live configuration changes (rules, trust, settings).
-        bool config_changed = false, rules_changed = false;
-        if (auto s = file_stamp(ctx.state_path); s != stamp) {
-            stamp = s;
-            std::lock_guard<std::mutex> lock(m);
-            std::string before = serialize_state(ctx.state);
-            AppState rules_before;
-            rules_before.rules = ctx.state.rules;
-            load_state(ctx, &err);
-            if (serialize_state(ctx.state) != before) {
-                log("Configuration reloaded");
-                config_changed = true;
-                AppState rules_after;
-                rules_after.rules = ctx.state.rules;
-                rules_changed = serialize_state(rules_before) != serialize_state(rules_after);
-            }
-        }
-
-        // Re-resolve rule domains WITHOUT holding `m`: with the DNS gate active
-        // these queries are answered by our own forwarder, which needs `m`.
-        if (Clock::now() >= next_seed || rules_changed) {
-            std::vector<std::string> domains;
+        try {
+            step = "wait";
+            auto now = Clock::now();
+            auto wake_at = now + std::chrono::seconds(2);
             {
                 std::lock_guard<std::mutex> lock(m);
-                for (const auto& r : ctx.state.rules.all())
-                    if (r.enabled) domains.push_back(r.domain);
+                if (auto t = stabilizer.next_change(now)) wake_at = std::min(wake_at, *t);
             }
-            std::vector<DnsMessage> answers(domains.size());
-            for (std::size_t k = 0; k < domains.size(); ++k) win::resolve_with_system(domains[k], answers[k], nullptr);
-            std::lock_guard<std::mutex> lock(m);
-            for (const auto& msg : answers) ctx.dns.ingest(msg, Clock::now(), "system-resolver");
-            ctx.dns.expire(Clock::now());
-            next_seed = Clock::now() + std::chrono::seconds(60);
-        }
+            auto timeout = std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(wake_at - now),
+                                      std::chrono::milliseconds(20), std::chrono::milliseconds(2000));
+            bool changed = monitor.wait(timeout) > 0;
+            if (control.stop_requested()) break;
 
-        {
+            auto t_start = Clock::now();
+            std::string timings;
+            auto lap = [&, t = t_start](const char* name) mutable {
+                auto n = Clock::now();
+                timings += std::string(timings.empty() ? "" : ", ") + name + " " + ms_text(n - t);
+                t = n;
+            };
+
+            // Live configuration changes (rules, trust, settings).
+            step = "configuration";
+            bool config_changed = false, rules_changed = false;
+            if (auto s = file_stamp(ctx.state_path); s != stamp) {
+                stamp = s;
+                std::lock_guard<std::mutex> lock(m);
+                std::string before = serialize_state(ctx.state);
+                AppState rules_before;
+                rules_before.rules = ctx.state.rules;
+                std::string warnings;
+                load_state(ctx, &warnings);
+                if (!warnings.empty()) log("warning: state file: " + warnings);
+                if (serialize_state(ctx.state) != before) {
+                    config_changed = true;
+                    AppState rules_after;
+                    rules_after.rules = ctx.state.rules;
+                    rules_changed = serialize_state(rules_before) != serialize_state(rules_after);
+                    log(std::string("Configuration reloaded") + (rules_changed ? " (domain rules changed)" : ""));
+                }
+            }
+            if (rules_changed) {
+                std::lock_guard<std::mutex> lk(bg_mutex);
+                resolve_now = true;
+                bg_cv.notify_all();
+            }
+
+            step = "lock";
             std::lock_guard<std::mutex> lock(m);
-            refresh_snapshot(ctx);
+            lap("lock");
+            step = "network snapshot";
+            std::string snap_err;
+            bool snap_ok = refresh_snapshot(ctx, &snap_err);
+            if (!snap_ok && !snapshot_failing) log("error: network snapshot failed: " + snap_err);
+            if (snap_ok && snapshot_failing) log("Network snapshot works again");
+            snapshot_failing = !snap_ok;
+            if (changed) {
+                std::string net = describe_network(ctx.snapshot, ctx.state.trust);
+                if (net != last_network) {
+                    log("Network changed:\n" + (net.empty() ? std::string("  (no interface is up)") : net));
+                    last_network = net;
+                }
+            }
             {
                 std::lock_guard<std::mutex> ul(upstream_mutex);
                 upstreams = pick_upstreams(ctx);
+                if (upstreams != last_upstreams) {
+                    log("DNS gate upstreams: " + join_addresses(upstreams));
+                    last_upstreams = upstreams;
+                }
             }
+            if (auto f = forwarder.failures(); f != last_gate_failures) {
+                log("warning: DNS gate could not reach any upstream for " + std::to_string(f - last_gate_failures) +
+                    " queries (upstreams: " + join_addresses(last_upstreams) + "); those apps got SERVFAIL");
+                last_gate_failures = f;
+            }
+            lap("snapshot");
+            step = "connection check";
             auto summary = current_summary(ctx, false);
             summary_now = summary;
             if (!last_status || *last_status != summary.status) {
-                log("Connection: " + describe(summary.status));
+                log("Connection: " + describe(summary.status) + " (IPv4: " + to_string(summary.ipv4.route) + ", " +
+                    summary.ipv4.reason + "; IPv6: " + to_string(summary.ipv6.route) + ", " + summary.ipv6.reason + ")");
                 last_status = summary.status;
             }
+            lap("route");
+            step = "proxy check";
             std::string before = ctx.proxy.summary;
             if (refresh_proxy(ctx).summary != before) log(ctx.proxy.summary);
+            lap("proxy");
+            step = "enforce";
             enforce_now(changed ? "network change" : (config_changed ? "configuration" : "periodic"));
+            lap("enforce");
+            step = "publish";
             publish();
+            if (Clock::now() - t_start > std::chrono::milliseconds(1500))
+                log("slow: loop took " + ms_text(Clock::now() - t_start) + " (" + timings + ")");
+            step = "dns rules";
+            if (rules_changed && gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) log("warning: " + err);
+        } catch (...) {
+            log("error: unexpected failure in step '" + std::string(step.load()) +
+                "': " + what_of(std::current_exception()) + " - continuing");
+            Sleep(500);
         }
-        if (rules_changed && gate_ok && !win::install_nrpt_rules(ctx.state.rules, &err)) log("warning: " + err);
     }
 
+    log(control.stop_requested() ? "Engine: stop requested, removing filters" : "Engine: run time over, removing filters");
+    {
+        std::lock_guard<std::mutex> lk(bg_mutex);
+        bg_stop = true;
+        bg_cv.notify_all();
+    }
+    resolver.join();
+    heartbeat.join();
     if (gate_ok) {
         if (!win::remove_nrpt_rules(&err)) log("warning: " + err + " - run 'ipsb-netdiag cleanup'");
         forwarder.stop();
@@ -514,6 +752,7 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
     control.attach(nullptr);
     monitor.stop();
     log("Stopped. All IP Safety Belt filters and DNS rules removed.");
+    std::lock_guard<std::mutex> lock(m);
     status.running = false;
     status.blocked_addresses = status.filters = 0;
     publish();

@@ -76,6 +76,7 @@ struct EnforceOptions {
 class EngineControl {
 public:
     void request_stop();
+    void wake();  // re-check the network now (e.g. after resume from sleep)
     bool stop_requested() const { return stop_; }
     void attach(win::NetworkMonitor* m);
 

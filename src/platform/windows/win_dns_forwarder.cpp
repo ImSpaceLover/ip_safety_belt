@@ -114,6 +114,42 @@ std::vector<std::uint8_t> dns_servfail(const std::vector<std::uint8_t>& query) {
 
 DnsForwarder::~DnsForwarder() { stop(); }
 
+void DnsForwarder::report(const std::string& line) {
+    try {
+        if (log_) log_(line);
+    } catch (...) {
+    }
+}
+
+// Runs one query on a worker thread. An exception here would end the whole
+// service process, so every failure is caught and reported instead.
+void DnsForwarder::run_worker(std::function<void()> work) {
+    auto guarded = [this, work] {
+        try {
+            work();
+        } catch (const std::exception& e) {
+            report(std::string("worker failed: ") + e.what());
+        } catch (...) {
+            report("worker failed: unknown exception");
+        }
+    };
+    if (g_active_workers >= 64) {
+        guarded();  // back-pressure: handle inline
+        return;
+    }
+    ++g_active_workers;
+    try {
+        std::thread([guarded] {
+            guarded();
+            --g_active_workers;
+        }).detach();
+    } catch (const std::exception& e) {
+        --g_active_workers;
+        report(std::string("cannot start worker thread (") + e.what() + "), answering inline");
+        guarded();
+    }
+}
+
 std::vector<std::uint8_t> DnsForwarder::resolve(const std::vector<std::uint8_t>& query) {
     ++queries_;
     if (query.size() < 12) return {};
@@ -121,7 +157,8 @@ std::vector<std::uint8_t> DnsForwarder::resolve(const std::vector<std::uint8_t>&
         auto resp = query_udp(server, query);
         if (!resp.empty() && (resp[2] & 0x02)) resp = query_tcp(server, query);  // truncated
         if (!resp.empty()) {
-            before_reply_(resp);  // blocks until the WFP filters are committed
+            if (!running_) return {};  // shutting down: the engine state may be gone
+            before_reply_(resp);       // blocks until the WFP filters are committed
             return resp;
         }
     }
@@ -129,11 +166,12 @@ std::vector<std::uint8_t> DnsForwarder::resolve(const std::vector<std::uint8_t>&
     return dns_servfail(query);
 }
 
-bool DnsForwarder::start(UpstreamProvider upstreams, BeforeReply before_reply, std::string* error) {
+bool DnsForwarder::start(UpstreamProvider upstreams, BeforeReply before_reply, LogLine log, std::string* error) {
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
     upstreams_ = std::move(upstreams);
     before_reply_ = std::move(before_reply);
+    log_ = std::move(log);
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -155,8 +193,21 @@ bool DnsForwarder::start(UpstreamProvider upstreams, BeforeReply before_reply, s
     udp_socket_ = static_cast<std::uintptr_t>(u);
     tcp_socket_ = static_cast<std::uintptr_t>(t);
     running_ = true;
-    udp_thread_ = std::thread([this] { udp_loop(); });
-    tcp_thread_ = std::thread([this] { tcp_loop(); });
+    auto keep_running = [this](void (DnsForwarder::*loop)(), const char* name) {
+        while (running_) {
+            try {
+                (this->*loop)();
+            } catch (const std::exception& e) {
+                report(std::string(name) + " listener failed (" + e.what() + "), restarting");
+                Sleep(100);
+            } catch (...) {
+                report(std::string(name) + " listener failed, restarting");
+                Sleep(100);
+            }
+        }
+    };
+    udp_thread_ = std::thread([keep_running] { keep_running(&DnsForwarder::udp_loop, "UDP"); });
+    tcp_thread_ = std::thread([keep_running] { keep_running(&DnsForwarder::tcp_loop, "TCP"); });
     return true;
 }
 
@@ -172,21 +223,12 @@ void DnsForwarder::udp_loop() {
             continue;
         }
         std::vector<std::uint8_t> query(buf.begin(), buf.begin() + r);
-        auto work = [this, query, from, flen] {
+        run_worker([this, query, from, flen] {
             auto resp = resolve(query);
             if (!resp.empty() && running_)
                 sendto(as_socket(udp_socket_), reinterpret_cast<const char*>(resp.data()), static_cast<int>(resp.size()),
                        0, reinterpret_cast<const sockaddr*>(&from), flen);
-        };
-        if (g_active_workers >= 64) {
-            work();  // back-pressure: handle inline
-            continue;
-        }
-        ++g_active_workers;
-        std::thread([work] {
-            work();
-            --g_active_workers;
-        }).detach();
+        });
     }
 }
 
@@ -197,8 +239,7 @@ void DnsForwarder::tcp_loop() {
             if (!running_) break;
             continue;
         }
-        ++g_active_workers;
-        std::thread([this, c] {
+        run_worker([this, c] {
             set_timeout(c, 10000);
             std::uint8_t hdr[2];
             while (running_ && recv_all(c, hdr, 2)) {
@@ -210,8 +251,7 @@ void DnsForwarder::tcp_loop() {
                 if (!send_all(c, rh, 2) || !send_all(c, resp.data(), resp.size())) break;
             }
             closesocket(c);
-            --g_active_workers;
-        }).detach();
+        });
     }
 }
 
@@ -222,7 +262,10 @@ void DnsForwarder::stop() {
     closesocket(as_socket(tcp_socket_));
     if (udp_thread_.joinable()) udp_thread_.join();
     if (tcp_thread_.joinable()) tcp_thread_.join();
-    for (int i = 0; i < 100 && g_active_workers > 0; ++i) Sleep(50);  // let in-flight replies finish
+    // In-flight workers reference the engine; wait for them (upstream timeouts
+    // are 2.5 s per server, TCP clients 10 s).
+    for (int i = 0; i < 300 && g_active_workers > 0; ++i) Sleep(50);
+    if (g_active_workers > 0) report("stopped with " + std::to_string(g_active_workers.load()) + " queries still in flight");
 }
 
 }  // namespace ipsb::win

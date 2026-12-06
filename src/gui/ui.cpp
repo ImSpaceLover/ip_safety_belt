@@ -1391,8 +1391,8 @@ void MainWindow::draw_event(const DRAWITEMSTRUCT* d) {
     }
     auto starts = [&](const wchar_t* p) { return msg.rfind(p, 0) == 0; };
     COLORREF color = kText2;
-    if (starts(L"error")) color = kRed;
-    else if (starts(L"warning") || starts(L"x cut") || starts(L"!")) color = kYellow;
+    if (starts(L"error") || starts(L"FATAL")) color = kRed;
+    else if (starts(L"warning") || starts(L"slow") || starts(L"x cut") || starts(L"!")) color = kYellow;
     else if (starts(L"+ ") || starts(L"Enforcing")) color = RGB(0xC9, 0xCD, 0xFB);
     else if (starts(L"- ")) color = kMuted;
     else if (starts(L"Connection")) color = RGB(0x7D, 0xD3, 0x9C);
