@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <condition_variable>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -353,6 +354,8 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
     status.started_unix = now_unix();
     std::optional<ConnectionSummary> summary_now;
 
+    std::map<IpAddress, std::string> skipped_reported;
+
     // Recomputes the plan, commits it to WFP, then cuts connections that are
     // no longer allowed. Caller holds `m`.
     auto enforce_now = [&](const char* trigger) {
@@ -374,7 +377,26 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
             log("slow: WFP update took " + ms_text(Clock::now() - t0) + " [" + trigger + "]");
         for (const auto& x : diff.added) log(std::string("+ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
         for (const auto& x : diff.changed) log(std::string("~ ") + describe_entry(ctx, x) + "  [" + trigger + "]");
-        for (const auto& x : diff.removed) log("- " + x.address.to_string() + " (" + x.domain + ") unblocked");
+        std::map<IpAddress, std::string> skipped;
+        for (const auto& n : plan.skipped) skipped[n.address] = n.text;
+        for (const auto& x : diff.removed) {
+            auto it = skipped.find(x.address);
+            log("- " + x.address.to_string() + " (" + x.domain + ") unblocked" +
+                (it != skipped.end() ? ": " + it->second : std::string(": no longer tied to a blocked domain")));
+        }
+        // Addresses tied to a blocked domain that are deliberately left open.
+        // Reported once per address (and again when the reason changes).
+        for (const auto& [addr, text] : skipped) {
+            auto& last = skipped_reported[addr];
+            if (last == text) continue;
+            last = text;
+            log("! " + addr.to_string() + " NOT blocked: " + text +
+                (text.find("shared") != std::string::npos
+                     ? ". Turn on strict mode (Network page) to block shared addresses, or add that domain too"
+                     : ""));
+        }
+        for (auto it = skipped_reported.begin(); it != skipped_reported.end();)
+            it = skipped.count(it->first) ? std::next(it) : skipped_reported.erase(it);
         status.blocked_addresses = wfp.installed().size();
         status.filters = wfp.filter_count();
         if (!opt.cut) return;
@@ -496,6 +518,7 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
     std::string last_resolve_failures;
     auto resolve_names = [&](const std::vector<std::string>& names, const char* why) {
         auto t0 = Clock::now();
+        auto gate_queries_before = forwarder.queries();
         std::vector<DnsMessage> answers(names.size());
         std::string failures;
         int failed = 0;
@@ -517,7 +540,12 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
         }
         std::string summary = failures.empty() ? std::string()
                                                 : std::to_string(failed) + " of " + std::to_string(names.size()) +
-                                                      " lookups failed" + failures;
+                                                      " lookups failed" + failures +
+                                                      (gate_ok && failed && forwarder.queries() == gate_queries_before
+                                                           ? "\n  The DNS gate (127.0.0.1:53) received none of these "
+                                                             "queries: another program (often a VPN in TUN mode) is "
+                                                             "blocking or redirecting local DNS."
+                                                           : "");
         if (summary != last_resolve_failures) {
             log(summary.empty() ? std::string("Resolver: all rule domains resolve again")
                                 : "warning: resolver (" + std::string(why) + "): " + summary);
@@ -710,8 +738,11 @@ int run_enforcement(Context& ctx, const EnforceOptions& opt, EngineControl& cont
             auto summary = current_summary(ctx, false);
             summary_now = summary;
             if (!last_status || *last_status != summary.status) {
-                log("Connection: " + describe(summary.status) + " (IPv4: " + to_string(summary.ipv4.route) + ", " +
-                    summary.ipv4.reason + "; IPv6: " + to_string(summary.ipv6.route) + ", " + summary.ipv6.reason + ")");
+                auto route = [](const char* family, const RouteVerdict& v) {
+                    return std::string(family) + ": " + to_string(v.route) + (v.reason.empty() ? "" : ", " + v.reason);
+                };
+                log("Connection: " + describe(summary.status) + " (" + route("IPv4", summary.ipv4) + "; " +
+                    route("IPv6", summary.ipv6) + ")");
                 last_status = summary.status;
             }
             lap("route");
